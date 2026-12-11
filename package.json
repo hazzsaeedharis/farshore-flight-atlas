@@ -1,0 +1,20 @@
+{
+  "name": "farshore-flight-atlas",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5183",
+    "build": "vite build --base=./",
+    "preview": "vite preview --port 4183",
+    "test": "node --test tests/flight.test.js",
+    "test:browser": "node tests/browser.mjs"
+  },
+  "dependencies": {
+    "three": "0.186.0"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "vite": "8.3.8"
+  }
+}
