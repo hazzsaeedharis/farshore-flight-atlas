@@ -30,16 +30,14 @@ export function orbitalSky() {
       }),
     ),
   );
-  const map = new T.TextureLoader().load(
-    import.meta.env.BASE_URL + "assets/planet.webp",
-  );
-  map.colorSpace = T.SRGBColorSpace;
+  const maps = new Map();
   const planet = new T.Mesh(
     new T.SphereGeometry(224, 80, 40),
-    new T.MeshStandardMaterial({ map, roughness: 1 }),
+    new T.MeshStandardMaterial({ roughness: 1, emissive: 0x555555 }),
   );
   planet.position.set(134, -138, -535);
-  planet.rotation.y = 1.28;
+  planet.rotation.y = -0.74;
+  planet.rotation.x = 0.28;
   planet.rotation.z = 0.13;
   sky.add(planet);
   const air = new T.Mesh(
@@ -82,11 +80,21 @@ export function orbitalSky() {
   root.visible = false;
   return {
     root,
-    update(camera, tint) {
+    select(site) {
+      if (!maps.has(site.id)) {
+        const name = site.id === "new-york" ? "planet" : site.id + "-orbit";
+        const map = new T.TextureLoader().load(
+          import.meta.env.BASE_URL + "assets/" + name + ".webp",
+        );
+        map.colorSpace = T.SRGBColorSpace;
+        maps.set(site.id, map);
+      }
+      planet.material.map = planet.material.emissiveMap = maps.get(site.id);
+      air.material.uniforms.tint.value.set(site.color);
+    },
+    update(camera, dt) {
       sky.position.copy(camera.position);
-      planet.rotation.y += 0.00003;
-      planet.material.color.set(tint);
-      air.material.uniforms.tint.value.set(tint);
+      planet.rotation.y += dt * 0.0018;
     },
   };
 }

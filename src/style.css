@@ -15,11 +15,13 @@ body {
   margin: 0;
 }
 button,
+select,
 a,
 input {
   -webkit-tap-highlight-color: transparent;
 }
-button {
+button,
+select {
   font: inherit;
   color: inherit;
   cursor: pointer;
@@ -28,6 +30,7 @@ button:disabled {
   cursor: default;
 }
 button:focus-visible,
+select:focus-visible,
 a:focus-visible,
 input:focus-visible,
 canvas:focus-visible {
@@ -85,7 +88,13 @@ button[hidden],
 }
 .top-tools {
   gap: 9px;
+  white-space: nowrap;
 }
+.top-tools label {
+  font-size: 13px;
+  color: #b6c4b8;
+}
+.top-tools select,
 .top-tools button,
 .homeview,
 .touch button,
@@ -102,6 +111,10 @@ button[hidden],
   font-size: 16px;
   margin-right: 5px;
 }
+.top-tools select {
+  color: var(--accent);
+}
+.top-tools select:hover,
 .top-tools button:hover,
 .homeview:hover,
 .touch button:hover {
@@ -193,6 +206,7 @@ p {
   margin: 0;
 }
 h1 {
+  white-space: nowrap;
   font-family: Georgia, "Times New Roman", serif;
   font-weight: 400;
   font-size: clamp(61px, 6.8vw, 112px);
@@ -226,6 +240,7 @@ h1 {
   gap: 8px;
 }
 .primary {
+  white-space: nowrap;
   background: var(--accent);
   color: #182214;
   border-radius: 5px;
@@ -423,6 +438,7 @@ h1 {
 }
 .flying .action-row {
   margin-top: 19px;
+  flex-wrap: wrap;
 }
 .touch {
   display: none;
@@ -498,11 +514,18 @@ dialog p {
   }
 }
 @media (max-width: 850px) {
+  .brand-sub,
+  .top-tools label {
+    display: none;
+  }
   .stage {
     --sidebar: 170;
   }
   .intro {
     width: 218px;
+  }
+  h1 {
+    font-size: 51px;
   }
   .intro > p#description {
     font-size: 13px;
@@ -539,13 +562,11 @@ dialog p {
   .mark {
     font-size: 25px;
   }
-  .brand-sub {
-    display: none;
-  }
   .top-tools {
     gap: 4px;
   }
-  .top-tools button {
+  .top-tools button,
+  .top-tools select {
     font-size: 11px;
     min-height: 31px;
     padding: 5px 7px;
@@ -705,12 +726,6 @@ dialog p {
   .intro > p#description {
     margin: 8px 0 10px;
   }
-  .hud {
-    bottom: 25px;
-  }
-  .touch:not([hidden]) {
-    bottom: 83px;
-  }
 }
 
 .orbit-action {
@@ -733,5 +748,110 @@ dialog p {
     font-size: 11px;
     min-height: 34px;
     padding: 7px 10px;
+  }
+}
+@media (max-width: 470px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .mast {
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .hud {
+    padding-inline: 6px;
+    margin-inline: 6px;
+  }
+  .hud span {
+    letter-spacing: 0;
+  }
+  .hud input {
+    width: 58px;
+  }
+}
+@media (max-width: 360px) {
+  .top-tools button span {
+    display: none;
+  }
+}
+@media (max-width: 529px) and (max-height: 520px) {
+  .immersive .intro h1,
+  .immersive .intro .station,
+  .immersive .intro .overline,
+  .immersive .intro #description {
+    display: none;
+  }
+  .immersive .intro {
+    padding-block: 5px;
+  }
+  .immersive .action-row {
+    margin: auto;
+  }
+}
+@media (max-height: 520px) and (min-width: 530px) {
+  .immersive .stage {
+    position: absolute;
+    height: 100%;
+    --sidebar: 175;
+  }
+  .immersive .shade {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, #0b1513dc, transparent 48%);
+  }
+  .immersive .intro {
+    position: absolute;
+    display: block;
+    left: 16px;
+    top: 46%;
+    transform: translateY(-50%);
+    width: 190px;
+    padding: 0;
+  }
+  .immersive .intro h1 {
+    font-size: 36px;
+    margin: 6px 0;
+  }
+  .immersive .scene-foot,
+  .immersive .intro #description,
+  .immersive.flying .intro .station,
+  .immersive.flying .intro .overline {
+    display: none;
+  }
+  .immersive .action-row {
+    margin-top: 12px;
+  }
+  .immersive .primary,
+  .immersive .orbit-action {
+    min-height: 36px;
+    font-size: 12px;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+  .immersive .homeview {
+    width: 36px;
+    min-height: 36px;
+    padding: 3px;
+  }
+  .immersive .hud,
+  .immersive .touch:not([hidden]) {
+    position: absolute;
+    top: auto;
+    bottom: 8px;
+    margin: 0;
+  }
+  .immersive .hud {
+    left: 10px;
+    transform: none;
+    gap: 9px;
+    padding: 5px 8px;
+  }
+  .immersive .touch:not([hidden]) {
+    right: 10px;
+  }
+  .immersive .ship-tag {
+    top: 8px;
+    right: 10px;
   }
 }

@@ -2,6 +2,7 @@ import "./style.css";
 import { sites } from "./flight.js";
 const $ = (id) => document.getElementById(id);
 const guide = $("guide"),
+  destination = $("destination"),
   canvas = $("view"),
   flightKeys = {
     ArrowUp: "up",
@@ -18,6 +19,7 @@ let selected = sites[0],
   phase = "docked",
   available = false;
 const cards = sites.map((site) => {
+  destination.add(new Option(site.name, site.id));
   const button = document.createElement("button");
   button.className = "card";
   button.setAttribute("aria-label", "Travel to " + site.name);
@@ -37,6 +39,7 @@ const cards = sites.map((site) => {
   $("cards").append(button);
   return button;
 });
+destination.onchange = () => choose(sites[destination.selectedIndex]);
 function showPhase(value) {
   phase = value;
   const docked = value === "docked",
@@ -77,18 +80,23 @@ function showPhase(value) {
       ? "Drag to orbit · Scroll to zoom"
       : flying
         ? "Arrows to steer · W A S D supported"
-        : "Guided approach";
+        : value === "launching"
+          ? "Lifting off"
+          : "Guided approach";
   if (docked) $("throttle").value = "40";
   $("announce").textContent = selected.port + " · " + $("state").textContent;
 }
 function choose(site) {
   selected = site;
+  destination.value = site.id;
   for (const [id, value] of Object.entries({
     name: site.name,
     kind: site.type,
     port: site.port,
     sector: site.sector,
-    description: site.description,
+    description:
+      site.description +
+      (canvas.hidden ? " Interactive flight requires WebGL 2." : ""),
   }))
     $(id).textContent = value;
   document.querySelector(".still").style.backgroundImage =
@@ -104,9 +112,7 @@ function choose(site) {
 function failure() {
   available = false;
   canvas.hidden = true;
-  showPhase("docked");
-  $("description").textContent =
-    selected.description + " Interactive flight requires WebGL 2.";
+  choose(selected);
 }
 function telemetry(v, h, d) {
   $("speed").textContent = v;
@@ -138,9 +144,10 @@ $("orbit").onclick = () => {
 $("camera").onclick = () => viewer?.resetView();
 $("throttle").oninput = (e) => viewer?.throttle(+e.target.value / 100);
 $("help").onclick = () => {
-  viewer?.keys.clear();
   guide.showModal();
+  viewer?.pause(true);
 };
+guide.onclose = () => viewer?.pause(false);
 $("close").onclick = () => guide.close();
 guide.addEventListener("click", (e) => {
   if (e.target === guide) {
@@ -188,7 +195,8 @@ window.addEventListener("keydown", (e) => {
   if (
     !dir ||
     (phase !== "flying" && phase !== "orbit") ||
-    e.target instanceof HTMLInputElement ||
+    e.target === destination ||
+    (e.target === $("throttle") && e.key.startsWith("Arrow")) ||
     e.ctrlKey ||
     e.altKey ||
     e.metaKey

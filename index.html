@@ -21,6 +21,8 @@
         <span class="brand-sub">Flight Atlas</span></a
       >
       <div class="top-tools">
+        <label for="destination">Landing site</label>
+        <select id="destination" aria-label="Landing site"></select>
         <button id="help"><span aria-hidden="true">⌨</span> Controls</button
         ><button id="full"><span aria-hidden="true">⛶</span> Fullscreen</button>
       </div>
@@ -133,7 +135,8 @@
         Enter orbit transfers you into space. Choose Approach station to return
         to the landing area. A landing request returns the ship to its station
         automatically. At the edge of local airspace, the ship starts its
-        return. Choose another site to dock there.
+        return. Choose a landing site in the top bar to dock there, even
+        in fullscreen.
       </p>
     </dialog>
     <script type="module" src="/src/main.js"></script>

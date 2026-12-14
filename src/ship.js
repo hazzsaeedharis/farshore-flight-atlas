@@ -31,8 +31,17 @@ export function batch(root) {
     gs.forEach((g) => g.dispose());
   }
 }
-export function spacecraft() {
-  const root = new T.Group();
+export function spacecraft(glow) {
+  const root = new T.Group(),
+    gear = new T.Group();
+  const exhaust = new T.SpriteMaterial({
+    map: glow,
+    color: 0x64ffdc,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+  });
   const metal = (color, roughness = 0.37, metalness = 0.76) =>
     new T.MeshStandardMaterial({
       color,
@@ -275,6 +284,10 @@ export function spacecraft() {
     rod([s * 1.7, 0.52, 4.33], [s * 1.7, 0.52, 4.47], 0.69, graphite, 0.7);
     rod([s * 1.7, 0.52, 4.47], [s * 1.7, 0.52, 4.5], 0.53, teal);
     rod([s * 1.7, 0.52, 4.5], [s * 1.7, 0.52, 4.53], 0.31, dark);
+    const plume = new T.Sprite(exhaust);
+    plume.position.set(s * 1.7, 0.52, 4.73);
+    plume.scale.setScalar(3.6);
+    root.add(plume);
     for (let i = 0; i < 8; i++) {
       const o = mesh(
         new T.BoxGeometry(0.78, 0.085, 0.12),
@@ -289,10 +302,20 @@ export function spacecraft() {
     rod([s * 2.48, 1.1, 2.68], [s * 3.47, 2.72, 4.88], 0.12, armor, 0.055);
     rod([s * 7.95, 0.28, 4.83], [s * 8.15, 0.28, 5.04], 0.075, hot);
     for (const z of [0.45, 3.3]) {
-      rod([s * 1.12, -0.05, z], [s * 1.68, -1.02, z + 0.43], 0.12, edge);
-      mesh(new T.BoxGeometry(0.75, 0.14, 1.1), dark, s * 1.67, -1.04, z + 0.41);
+      gear.add(
+        rod([s * 1.12, -0.05, z], [s * 1.68, -1.02, z + 0.43], 0.12, edge),
+        mesh(
+          new T.BoxGeometry(0.75, 0.14, 1.1),
+          dark,
+          s * 1.67,
+          -1.04,
+          z + 0.41,
+        ),
+      );
     }
   }
   batch(root);
-  return root;
+  batch(gear);
+  root.add(gear);
+  return { ship: root, gear, exhaust };
 }

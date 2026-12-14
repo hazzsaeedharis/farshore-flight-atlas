@@ -19,12 +19,13 @@ function sky(site) {
     toneMapped: false,
     uniforms: {
       plate: { value: skyMaps.get(site.id) },
+      shore: { value: site.id === "new-york" ? 0.21 : 0.25 },
       zenith: { value: new T.Color(site.sky) },
     },
     vertexShader: `varying vec3 dir; void main(){dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; varying vec3 dir;
+    fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; uniform float shore; varying vec3 dir;
     void main(){vec3 d=normalize(dir);float lon=atan(d.x,d.z);float u=.5+(lon+.66)/3.14159265;
-    float v=.34+asin(d.y)/.82;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
+    float v=shore+asin(d.y)/.66;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
     c=mix(c,zenith,smoothstep(.87,1.6,v));gl_FragColor=vec4(c,1.);
     #include <colorspace_fragment>
     }`,
@@ -117,7 +118,7 @@ function materialMap(id) {
   return surfaceMaps.get(id);
 }
 
-const sharedGlow = new T.CanvasTexture(
+export const sharedGlow = new T.CanvasTexture(
   (() => {
     const c = document.createElement("canvas");
     c.width = c.height = 64;
@@ -143,7 +144,7 @@ export function world(site) {
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const mat = (color, roughness = 0.7, metalness = 0.1) =>
     new T.MeshStandardMaterial({ color, roughness, metalness });
-  const black = mat(0x263336),
+  const black = mat(0x17232b),
     steel = mat(0x6a7774, 0.43, 0.65),
     white = mat(0xced4bd, 0.48, 0.42),
     gold = mat(0xcb9250),
@@ -166,7 +167,10 @@ export function world(site) {
   const base = new T.Mesh(
     new T.PlaneGeometry(3400, 3400),
     new T.ShaderMaterial({
+      transparent: true,
       uniforms: {
+        plate: horizon.material.uniforms.plate,
+        shore: horizon.material.uniforms.shore,
         color: { value: new T.Color(site.ground) },
         fogTint: { value: new T.Color(site.sky) },
         water: { value: sea ? 1 : 0 },
@@ -174,14 +178,25 @@ export function world(site) {
       },
       vertexShader:
         "varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}",
-      fragmentShader: `varying vec3 p;uniform vec3 color,fogTint;uniform float water,time;
+      fragmentShader: `varying vec3 p;uniform vec3 color,fogTint;uniform float water,time,shore;uniform sampler2D plate;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
     void main(){float dist=length(cameraPosition-p);vec3 v=normalize(cameraPosition-p);
-    float n=noise(p.xz*vec2(.13,.5)+time*vec2(.02,.07));float far=1.-exp(-dist*.0022);
-    float rip=sin(p.z*1.6+9.*n+time*.9)*(.5+.5*n);
-    vec3 c=color*(.70+.50*n);c+=water*vec3(.32,.44,.40)*pow(max(0.,rip),8.)*(1.-smoothstep(80.,290.,dist));
-    c=mix(c,fogTint*.76,clamp(far+water*pow(1.-abs(v.y),5.)*.18,0.,.94));gl_FragColor=vec4(c,1.);
+    float n=noise(p.xz*vec2(.32,1.3)+time*vec2(.15,.55)*water);
+    float fine=noise(p.xz*vec2(1.2,4.)-time*.41*water);
+    vec3 c=color*(.55+.45*n+.35*fine);
+    if(water>.5){
+      float ripple=(n-.5)*.11+(fine-.5)*.06;
+      float u=.5+(atan(-v.x,-v.z)+.66)/3.14159265;
+      float elevation=clamp(shore+v.y*1.45+ripple,shore,.95);
+      vec3 reflection=texture2D(plate,vec2(u+ripple*.07,elevation)).rgb;
+      c=mix(c,reflection,.12+.53*pow(1.-abs(v.y),3.));
+      c+=vec3(.24,.32,.30)*smoothstep(.043,.079,ripple)*(1.-smoothstep(90.,300.,dist));
+    }else{
+      c*=.42+noise(p.xz*.067)+noise(p.xz*1.7)*.4;
+    }
+    c=mix(c,fogTint,.42*smoothstep(150.,920.,dist));
+    gl_FragColor=vec4(c,1.-smoothstep(450.,910.,dist));
     #include <colorspace_fragment>
     }`,
     }),
@@ -278,14 +293,14 @@ export function world(site) {
     c.width = 128;
     c.height = 256;
     const g = c.getContext("2d");
-    g.fillStyle = "#283544";
+    g.fillStyle = "#141c29";
     g.fillRect(0, 0, 128, 256);
     for (let y = 0; y < 256; y += 10)
       for (let x = 0; x < 128; x += 9) {
         g.fillStyle =
-          rand() < 0.46
-            ? ["#ffd192", "#e5b775", "#b8c5c6"][Math.floor(rand() * 3)]
-            : "#455663";
+          rand() < 0.36
+            ? ["#ffc071", "#c88e54", "#8094ad"][Math.floor(rand() * 3)]
+            : "#223045";
         g.fillRect(x + 2, y + 2, 5, 5);
       }
     const map = new T.CanvasTexture(c);
@@ -295,26 +310,33 @@ export function world(site) {
       map,
       emissiveMap: map,
       emissive: 0xffffff,
-      emissiveIntensity: 0.39,
+      emissiveIntensity: 0.6,
       roughness: 0.65,
       metalness: 0.18,
     });
   }
-  for (let i = 0; i < (site.id === "new-york" ? 100 : 65); i++) {
-    const a = rand() * Math.PI * 2,
-      d = 85 + rand() * 580,
-      x = Math.cos(a) * d,
-      z = Math.sin(a) * d;
-    if (site.id === "new-york") {
-      // An open shipping channel preserves a clear departure path from the terminal.
-      if (Math.abs(x) < 105 || (x > 0 && z > 10)) continue;
-      const w = 9 + rand() * 20,
-        h = 10 + rand() ** 1.8 * 66;
-      box(x, -site.height + 1, z, w + 7, 2, w + 8, black);
-      box(x, -site.height + h / 2, z, w, h, w * 0.85, facade);
-      box(x, -site.height + h + 1, z, w * 0.55, 2, w * 0.55, black);
-      barriers.push({ x, z, r: w * 0.72, top: h - site.height });
-    } else {
+  if (facade) {
+    // Keep an open shipping channel between the waterfronts.
+    for (const side of [-1, 1]) {
+      box(side * 326, -site.height, 0, 332, 4, 940, black);
+      for (let row = 0; row < 6; row++) {
+        for (let block = -12; block <= 12; block++) {
+          const x = side * (182 + row * 39 + rand() * 5);
+          const z = block * 36 + rand() * 4;
+          const w = 15 + rand() * 15;
+          const h = 12 + rand() ** 2 * (32 + row * 18);
+          box(x, -site.height + h / 2, z, w, h, w * 0.85, facade);
+          box(x, -site.height + h + 1, z, w * 0.55, 2, w * 0.55, black);
+          barriers.push({ x, z, r: w * 0.72, top: h - site.height });
+        }
+      }
+    }
+  } else
+    for (let i = 0; i < 65; i++) {
+      const a = rand() * Math.PI * 2,
+        d = 85 + rand() * 580,
+        x = Math.cos(a) * d,
+        z = Math.sin(a) * d;
       const h = 12 + rand() ** 1.7 * 57,
         r = 6 + rand() * 15;
       const rockColor = site.id === "vesper" && i % 3 === 0 ? basalt : rock;
@@ -347,6 +369,7 @@ export function world(site) {
       g.setIndex(ix);
       g.computeVertexNormals();
       rockColor.side = T.DoubleSide;
+      if (Math.abs(x) < r + 18) continue;
       grid(g, rockColor, x, -site.height, z);
       cyl(x, -site.height + h - 0.15, z, r * 0.45, r * 0.5, 0.8, rockColor, 9);
       barriers.push({ x, z, r, top: h - site.height });
@@ -367,7 +390,6 @@ export function world(site) {
         }
       }
     }
-  }
   for (let i = 1; i <= 7; i++) {
     const z = -18 - i * 11;
     for (const x of [-8, 8]) {
