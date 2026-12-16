@@ -21,8 +21,8 @@
         <span class="brand-sub">Flight Atlas</span></a
       >
       <div class="top-tools">
-        <label for="destination">Landing site</label>
-        <select id="destination" aria-label="Landing site"></select>
+        <label for="destination">Destination</label>
+        <select id="destination" aria-label="Destination"></select>
         <button id="help"><span aria-hidden="true">⌨</span> Controls</button
         ><button id="full"><span aria-hidden="true">⛶</span> Fullscreen</button>
       </div>
@@ -37,7 +37,7 @@
           <canvas
             id="view"
             tabindex="0"
-            aria-label="3D spacecraft. Drag to orbit when docked. Use arrow keys when flying."
+            aria-label="3D spacecraft. Drag to orbit when docked. Fly with arrows and adjust throttle with W and S."
           ></canvas>
         </div>
         <div class="shade"></div>
@@ -56,7 +56,7 @@
             <button id="launch" class="primary" disabled>
               <span id="action-label">Loading craft</span
               ><span aria-hidden="true">↗</span></button
-            ><button hidden id="orbit" class="orbit-action">Enter orbit</button
+            ><button hidden id="assist" class="orbit-action">Autopilot</button
             ><button
               class="homeview"
               id="camera"
@@ -70,28 +70,37 @@
         <div class="ship-tag">
           <i></i><span>VESPERWING</span><b id="state">Docked</b>
         </div>
+        <div id="course" hidden>
+          <div class="readout">
+            <span id="pointer" aria-hidden="true">↑</span
+            ><strong id="course-name"></strong><span id="turn"></span>
+          </div>
+          <span id="cue"></span>
+        </div>
         <div class="hud" id="hud" hidden>
           <div>
             <span>Speed</span><strong id="speed">0</strong><small>km/h</small>
           </div>
           <div>
-            <span id="alt-label">Height above pad</span
-            ><strong id="alt">0</strong><small>m</small>
+            <span>Altitude</span><strong id="alt">0</strong><small>m</small>
           </div>
           <div>
-            <span id="range-label">Pad range</span><strong id="range">0</strong
-            ><small>m</small>
+            <span>Target</span><strong id="range">0</strong><small>m</small>
+          </div>
+          <div>
+            <span>Climb</span><strong id="climb">0</strong><small>m/s</small>
           </div>
           <label
             >Throttle
-            <input id="throttle" type="range" min="0" max="100" value="40"
+            <input id="throttle" type="range" min="0" max="100" value="0"
           /></label>
         </div>
         <div class="touch" id="touch" hidden aria-label="Flight controls">
           <button data-dir="left" aria-label="Bank left">←</button
           ><button data-dir="up" aria-label="Climb">↑</button
           ><button data-dir="down" aria-label="Descend">↓</button
-          ><button data-dir="right" aria-label="Bank right">→</button>
+          ><button data-dir="right" aria-label="Bank right">→</button
+          ><button data-dir="brake" aria-label="Brake">B</button>
         </div>
         <div class="scene-foot">
           <span id="sector">Viridian system</span
@@ -99,7 +108,10 @@
         </div>
       </section>
       <section class="destinations" aria-labelledby="dest-title">
-        <div class="dest-head"><h2 id="dest-title">Landing sites</h2></div>
+        <div class="dest-head">
+          <h2 id="dest-title">Set a course</h2>
+          <span id="route"></span>
+        </div>
         <div class="cards" id="cards"></div>
       </section>
     </main>
@@ -111,32 +123,35 @@
       </div>
       <dl>
         <div>
-          <dt>Orbit a docked ship</dt>
-          <dd>Drag / pinch to zoom</dd>
+          <dt>Take off / brake to hover</dt>
+          <dd>Space / hold Space</dd>
         </div>
         <div>
           <dt>Bank left or right</dt>
           <dd>← → or A / D</dd>
         </div>
         <div>
-          <dt>Climb or descend</dt>
-          <dd>↑ ↓ or W / S</dd>
+          <dt>Pitch up or down</dt>
+          <dd>↑ / ↓</dd>
         </div>
         <div>
-          <dt>Adjust speed</dt>
-          <dd>Throttle slider</dd>
+          <dt>Throttle / boost</dt>
+          <dd>W and S / hold Shift</dd>
         </div>
         <div>
-          <dt>Return to the pad</dt>
-          <dd>Land at station</dd>
+          <dt>Rudder / autopilot</dt>
+          <dd>Q and E / P</dd>
         </div>
       </dl>
       <p>
-        Enter orbit transfers you into space. Choose Approach station to return
-        to the landing area. A landing request returns the ship to its station
-        automatically. At the edge of local airspace, the ship starts its
-        return. Choose a landing site in the top bar to dock there, even
-        in fullscreen.
+        Set a destination, take off and climb above 380 m. Follow the arrow,
+        then pitch down as you approach. Brake to a hover within 10 m of the
+        pad, level the wings and hold ↓ to touch down. On touchscreens use B to
+        brake and the slider for speed.
+      </p>
+      <p>
+        Autopilot can fly the entire route. Steer or change throttle to take
+        over at any time. While docked, drag to look around or pinch to zoom.
       </p>
     </dialog>
     <script type="module" src="/src/main.js"></script>

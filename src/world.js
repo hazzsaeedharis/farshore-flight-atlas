@@ -14,19 +14,25 @@ function sky(site) {
   }
   const m = new T.ShaderMaterial({
     side: T.BackSide,
+    transparent: true,
     depthWrite: false,
     fog: false,
     toneMapped: false,
     uniforms: {
+      space: { value: 0 },
       plate: { value: skyMaps.get(site.id) },
       shore: { value: site.id === "new-york" ? 0.21 : 0.25 },
       zenith: { value: new T.Color(site.sky) },
     },
     vertexShader: `varying vec3 dir; void main(){dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; uniform float shore; varying vec3 dir;
+    fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; uniform float shore,space; varying vec3 dir;
     void main(){vec3 d=normalize(dir);float lon=atan(d.x,d.z);float u=.5+(lon+.66)/3.14159265;
     float v=shore+asin(d.y)/.66;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
-    c=mix(c,zenith,smoothstep(.87,1.6,v));gl_FragColor=vec4(c,1.);
+    c=mix(c,zenith*.5,1.-smoothstep(-.19,.04,v));
+    c=mix(c,zenith,smoothstep(.87,1.6,v));
+    c=mix(c,zenith*.72,space*.72);
+    c*=1.-space*.66*smoothstep(-.25,.25,d.y);
+    gl_FragColor=vec4(c,1.-smoothstep(.29,.92,space+space*(1.-space)*d.y));
     #include <colorspace_fragment>
     }`,
   });
@@ -169,6 +175,7 @@ export function world(site) {
     new T.ShaderMaterial({
       transparent: true,
       uniforms: {
+        space: horizon.material.uniforms.space,
         plate: horizon.material.uniforms.plate,
         shore: horizon.material.uniforms.shore,
         color: { value: new T.Color(site.ground) },
@@ -178,7 +185,7 @@ export function world(site) {
       },
       vertexShader:
         "varying vec3 p;void main(){p=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}",
-      fragmentShader: `varying vec3 p;uniform vec3 color,fogTint;uniform float water,time,shore;uniform sampler2D plate;
+      fragmentShader: `varying vec3 p;uniform vec3 color,fogTint;uniform float water,time,shore,space;uniform sampler2D plate;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
     void main(){float dist=length(cameraPosition-p);vec3 v=normalize(cameraPosition-p);
@@ -196,7 +203,7 @@ export function world(site) {
       c*=.42+noise(p.xz*.067)+noise(p.xz*1.7)*.4;
     }
     c=mix(c,fogTint,.42*smoothstep(150.,920.,dist));
-    gl_FragColor=vec4(c,1.-smoothstep(450.,910.,dist));
+    gl_FragColor=vec4(c,(1.-smoothstep(540.,1080.,dist))*(1.-smoothstep(.04,.44,space)));
     #include <colorspace_fragment>
     }`,
     }),
@@ -256,10 +263,47 @@ export function world(site) {
       box(-12.4 - i * 1.48, 0.97, 2 + dz * 1.5, 1.52, 0.13, 0.14, gold);
     }
   box(-24, -0.85, 2, 8, 1.6, 10, black);
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI) / 8;
+    const x = 12.8 * Math.sin(a),
+      z = 12.8 * Math.cos(a);
+    box(x, 0.13, z, 0.16, 0.28, 0.16, steel);
+    cyl(x, 0.3, z, 0.065, 0.09, 0.1, beacon, 8);
+    const vent = box(x, -0.62, z, 2.4, 0.62, 0.47, steel);
+    vent.rotation.y = a;
+    for (let k = -2; k <= 2; k++) {
+      const grate = box(
+        x + 0.39 * k * Math.cos(a) + 0.21 * Math.sin(a),
+        -0.65,
+        z - 0.39 * k * Math.sin(a) + 0.21 * Math.cos(a),
+        0.25,
+        0.4,
+        0.12,
+        black,
+      );
+      grate.rotation.y = a;
+    }
+  }
+  for (const z of [-2.4, 6.4]) {
+    cyl(-21, 1.14, z, 0.085, 0.14, 2.4, steel);
+    box(-21, 2.29, z, 0.9, 0.09, 0.18, light);
+  }
   if (site.id === "new-york") {
     box(-24, 1.6, 2, 7, 3.7, 8, steel);
     box(-24, 3.8, 2, 7.3, 0.55, 8.4, black);
-    box(-20.45, 2, 2, 0.12, 1.3, 6.2, beacon);
+    for (let i = 0; i < 8; i++) {
+      box(
+        -20.45,
+        2,
+        -0.8 + i * 0.8,
+        0.12,
+        1.3,
+        0.72,
+        i % 3 === 0 ? beacon : black,
+      );
+      box(-20.4, 1.26, -0.8 + i * 0.8, 0.15, 0.08, 0.8, gold);
+    }
+    box(-24, 4.35, 3.8, 2, 0.75, 2, steel);
     cyl(-25, 7, 2, 0.08, 0.14, 6, gold);
   } else if (site.id === "aurelia") {
     cyl(-24, 1.6, 2, 3.5, 4.2, 3.1, white);
@@ -272,6 +316,39 @@ export function world(site) {
       2,
     );
     dome.scale.y = 0.64;
+    for (let i = 0; i < 20; i++) {
+      const a = (i * Math.PI) / 10;
+      const window = box(
+        -24 + 3.74 * Math.cos(a),
+        2.43,
+        2 + 3.74 * Math.sin(a),
+        0.15,
+        0.66,
+        0.92,
+        i % 5 === 0 ? beacon : black,
+      );
+      window.rotation.y = -a;
+      cyl(
+        -24 + 3.94 * Math.cos(a),
+        0.86,
+        2 + 3.94 * Math.sin(a),
+        0.06,
+        0.16,
+        2.1,
+        steel,
+        8,
+      );
+    }
+    for (const y of [0.35, 1.82, 3.14]) {
+      const rail = grid(
+        new T.TorusGeometry(4.28 - y * 0.225, 0.071, 7, 48),
+        gold,
+        -24,
+        y,
+        2,
+      );
+      rail.rotation.x = Math.PI / 2;
+    }
     cyl(-24, 5.56, 2, 0.62, 0.86, 0.55, gold);
     cyl(-24, 6.63, 2, 0.06, 0.1, 2.1, steel);
   } else {
@@ -390,14 +467,27 @@ export function world(site) {
         }
       }
     }
-  for (let i = 1; i <= 7; i++) {
-    const z = -18 - i * 11;
+  for (let i = -10; i <= 10; i++) {
+    if (!i) continue;
+    const z = Math.sign(i) * 18 + i * 11;
     for (const x of [-8, 8]) {
       cyl(x, -site.height + 0.9, z, 0.32, 0.58, 1.8, steel, 8);
-      cyl(x, 1.92 - site.height, z, 0.27, 0.25, 0.38, light, 8);
+      cyl(
+        x,
+        1.92 - site.height,
+        z,
+        0.27,
+        0.25,
+        0.38,
+        i > 0 ? beacon : light,
+        8,
+      );
     }
   }
   batch(solid);
+  const surfaces = new Set(solid.children.map((o) => o.material));
+  surfaces.add(top.material);
+  for (const m of surfaces) m.transparent = true;
   const glowMat = new T.SpriteMaterial({
     map: sharedGlow,
     color: 0xffbd69,
@@ -417,8 +507,12 @@ export function world(site) {
     root,
     horizon,
     barriers,
-    update(t) {
+    update(t, space) {
       base.material.uniforms.time.value = t;
+      horizon.material.uniforms.space.value = space;
+      const visibility = 1 - T.MathUtils.smoothstep(space, 0.03, 0.43);
+      for (const m of surfaces) m.opacity = visibility;
+      glowMat.opacity = 0.75 * visibility;
     },
     dispose() {
       const geo = new Set(),

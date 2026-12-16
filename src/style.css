@@ -855,3 +855,207 @@ dialog p {
     right: 10px;
   }
 }
+
+.action-row {
+  flex-wrap: wrap;
+}
+.intro .primary {
+  gap: 10px;
+}
+.intro .homeview {
+  width: 39px;
+  padding-inline: 5px;
+}
+@media (min-width: 621px) and (max-width: 1120px) {
+  .intro .primary,
+  .intro .orbit-action {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .intro .action-row {
+    gap: 5px;
+  }
+}
+.orbit-action[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#course {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 16px;
+  color: #ebf9ee;
+  background: #0b1c19d9;
+  border: 1px solid #b5dacf60;
+  border-radius: 6px;
+  font: 12px var(--mono);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+#pointer {
+  font-size: 21px;
+  line-height: 1;
+  color: var(--accent);
+}
+#turn {
+  color: var(--accent);
+}
+#cue {
+  display: block;
+  color: #cedad0;
+  margin-top: 5px;
+  font:
+    13px Arial,
+    sans-serif;
+}
+.hud {
+  transform: translateX(-50%);
+}
+.flying .intro h1 {
+  font-size: clamp(35px, 4vw, 70px);
+}
+.flying .intro {
+  top: 39%;
+}
+.flying .shade {
+  background:
+    linear-gradient(90deg, #081510ac, transparent 36%),
+    linear-gradient(0deg, #07181388, transparent 18%);
+}
+.flying .stage canvas {
+  cursor: default;
+}
+@media (max-width: 950px) {
+  .flying .ship-tag span,
+  .flying .ship-tag i {
+    display: none;
+  }
+  .flying .ship-tag b {
+    padding: 0;
+    border: 0;
+  }
+  .flying .intro .station {
+    display: none;
+  }
+  .hud {
+    gap: 9px;
+  }
+}
+@media (max-width: 620px) {
+  .action-row {
+    gap: 6px;
+  }
+  .primary,
+  .orbit-action {
+    font-size: 12px;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .flying .intro {
+    top: auto;
+  }
+  .flying .intro h1 {
+    display: none;
+  }
+  .flying .intro .action-row {
+    margin: auto;
+  }
+  .hud {
+    transform: none;
+    gap: 4px;
+    padding: 8px 6px;
+  }
+  .hud strong {
+    font-size: 13px;
+  }
+  .hud small {
+    font-size: 8px;
+  }
+  .hud span,
+  .hud label {
+    letter-spacing: 0;
+    font-size: 7px;
+  }
+  .hud input {
+    width: 55px;
+  }
+  .flying .ship-tag {
+    display: none;
+  }
+  #course {
+    top: 6px;
+    padding: 5px 9px;
+    font-size: 10px;
+  }
+  #pointer {
+    font-size: 15px;
+  }
+  #cue {
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  .flying .scene-foot {
+    display: none;
+  }
+  .flying .touch:not([hidden]) {
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    top: calc(clamp(255px, 73vw, 388px) - 48px);
+  }
+  .immersive.flying .touch:not([hidden]) {
+    left: auto;
+    top: auto;
+    transform: none;
+  }
+  .touch button {
+    padding: 4px;
+  }
+}
+@media (max-height: 520px) and (min-width: 530px) {
+  .immersive .intro {
+    width: 166px;
+    top: 44%;
+  }
+  .immersive .intro h1 {
+    font-size: 29px;
+    display: block;
+  }
+  .immersive .intro .station {
+    display: none;
+  }
+  .immersive .action-row {
+    margin-top: 5px;
+  }
+  .immersive .hud {
+    padding: 6px;
+    gap: 5px;
+  }
+  .immersive .touch button {
+    width: 35px;
+    height: 36px;
+    padding: 3px;
+  }
+  .immersive.flying .touch:not([hidden]) {
+    right: 7px;
+    left: auto;
+    bottom: 8px;
+  }
+  .immersive #course {
+    top: 6px;
+    font-size: 10px;
+    padding: 5px 10px;
+  }
+  .immersive #cue {
+    font-size: 11px;
+  }
+}

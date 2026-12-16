@@ -49,9 +49,9 @@ export function spacecraft(glow) {
       metalness,
       flatShading: true,
     });
-  const graphite = metal(0x282e35),
-    edge = metal(0xa6afa8, 0.31),
-    armor = metal(0x778783, 0.34),
+  const graphite = metal(0x485261),
+    edge = metal(0xdde7ea, 0.31),
+    armor = metal(0xb7c5c6, 0.34),
     dark = metal(0x121b23, 0.43),
     brass = metal(0xa08054, 0.4);
   const hullMap = new T.TextureLoader().load(
@@ -60,11 +60,14 @@ export function spacecraft(glow) {
   hullMap.colorSpace = T.SRGBColorSpace;
   hullMap.wrapS = hullMap.wrapT = T.RepeatWrapping;
   hullMap.anisotropy = 4;
-  armor.map = hullMap;
-  edge.map = hullMap;
-  graphite.map = hullMap;
+  for (const mat of [armor, edge, graphite]) {
+    mat.map = hullMap;
+    mat.bumpMap = hullMap;
+    mat.bumpScale = 0.035;
+    mat.metalness = 0.59;
+  }
   const glass = new T.MeshPhysicalMaterial({
-    color: 0x244d56,
+    color: 0x152e43,
     metalness: 0.63,
     roughness: 0.16,
     clearcoat: 1,
@@ -73,7 +76,7 @@ export function spacecraft(glow) {
   const teal = new T.MeshStandardMaterial({
     color: 0xc2ffe8,
     emissive: 0x62ffd0,
-    emissiveIntensity: 2,
+    emissiveIntensity: 1.35,
   });
   const hot = new T.MeshBasicMaterial({ color: 0xf5bd75 });
   const mesh = (g, m, x = 0, y = 0, z = 0) => {
@@ -191,7 +194,10 @@ export function spacecraft(glow) {
     const from = new T.Vector3(...a),
       to = new T.Vector3(...b),
       dir = to.clone().sub(from);
-    const o = mesh(new T.CylinderGeometry(r2, r, dir.length(), 8), material);
+    const o = mesh(
+      new T.CylinderGeometry(r2, r, dir.length(), r > 0.25 ? 32 : 8),
+      material,
+    );
     o.position.copy(from.add(to).multiplyScalar(0.5));
     o.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize());
     return o;
@@ -268,7 +274,63 @@ export function spacecraft(glow) {
       s,
       -0.046,
     );
-    rod([s * 2.83, 0.64, 1.1], [s * 6.86, 0.42, 4.12], 0.049, teal);
+    // Recessed flaps, wing ribs and inspection panels.
+    for (let i = 0; i < 6; i++) {
+      const x = 3.12 + i * 0.68;
+      const z = 4.46 - 0.11 * i;
+      plate(
+        [
+          [x, 3.3 + i * 0.14],
+          [x + 0.61, 3.45 + i * 0.14],
+          [x + 0.62, z + 0.39],
+          [x, z + 0.34],
+        ],
+        0.68,
+        0.17,
+        i % 3 === 0 ? graphite : armor,
+        s,
+        -0.048,
+      );
+      rod(
+        [s * x, 0.56 - 0.032 * i, 3.48 + i * 0.13],
+        [s * (x + 0.08), 0.53 - 0.032 * i, z + 0.38],
+        0.032,
+        dark,
+      );
+      for (const delta of [0.08, 0.47]) {
+        const px = x + delta;
+        rod(
+          [s * px, 0.66 - 0.048 * px, z + 0.14],
+          [s * px, 0.7 - 0.048 * px, z + 0.14],
+          0.032,
+          brass,
+        );
+      }
+    }
+    for (let i = 0; i < 9; i++) {
+      const x = 2.7 + i * 0.26;
+      const z = 0.03 + i * 0.27;
+      const slot = mesh(
+        new T.BoxGeometry(0.15, 0.06, 0.47),
+        dark,
+        x * s,
+        0.7 - x * 0.048,
+        z,
+      );
+      slot.rotation.y = -s * 0.69;
+    }
+    rod([s * 2.83, 0.64, 1.1], [s * 6.86, 0.42, 4.12], 0.032, teal);
+    rod([s * 0.52, 1.56, -2.36], [s * 0.57, 2.025, -0.67], 0.044, brass);
+    rod([s * 0.57, 2.025, -0.67], [s * 0.67, 1.68, 0.18], 0.055, graphite);
+    for (let i = 0; i < 5; i++) {
+      const z = -3.55 + i * 0.43;
+      rod(
+        [s * (0.55 + i * 0.122), 0.54, z],
+        [s * (0.55 + i * 0.122), 0.54, z + 0.3],
+        0.048,
+        edge,
+      );
+    }
     rod([s * 0.72, 1.27, -3.05], [s * 0.96, 1.56, -0.63], 0.075, edge);
     rod([s * 1.35, 0.49, -0.13], [s * 1.67, 0.52, 3.6], 0.63, dark, 0.84);
     rod([s * 1.67, 0.52, 3.62], [s * 1.7, 0.52, 4.36], 0.86, armor, 0.76);
@@ -282,11 +344,40 @@ export function spacecraft(glow) {
       );
     }
     rod([s * 1.7, 0.52, 4.33], [s * 1.7, 0.52, 4.47], 0.69, graphite, 0.7);
-    rod([s * 1.7, 0.52, 4.47], [s * 1.7, 0.52, 4.5], 0.53, teal);
-    rod([s * 1.7, 0.52, 4.5], [s * 1.7, 0.52, 4.53], 0.31, dark);
+    rod([s * 1.7, 0.52, 4.47], [s * 1.7, 0.52, 4.5], 0.53, dark);
+    rod([s * 1.7, 0.52, 4.5], [s * 1.7, 0.52, 4.53], 0.36, teal);
+    for (let i = 0; i < 24; i++) {
+      const a = (i * Math.PI) / 12;
+      const fin = mesh(
+        new T.BoxGeometry(0.145, 0.076, 0.52),
+        i % 4 ? edge : brass,
+        s * 1.7 + Math.sin(a) * 0.646,
+        0.52 + Math.cos(a) * 0.646,
+        4.43,
+      );
+      fin.rotation.z = -a;
+      const vane = mesh(
+        new T.BoxGeometry(0.034, 0.12, 0.038),
+        teal,
+        s * 1.7 + Math.sin(a) * 0.448,
+        0.52 + Math.cos(a) * 0.448,
+        4.52,
+      );
+      vane.rotation.z = -a;
+    }
+    for (let i = 0; i < 3; i++) {
+      const hoop = mesh(
+        new T.TorusGeometry(0.79 + i * 0.025, 0.034, 6, 40),
+        i === 1 ? brass : graphite,
+        s * 1.66,
+        0.52,
+        3.22 + i * 0.2,
+      );
+      hoop.rotation.y = s * 0.02;
+    }
     const plume = new T.Sprite(exhaust);
     plume.position.set(s * 1.7, 0.52, 4.73);
-    plume.scale.setScalar(3.6);
+    plume.scale.setScalar(2.45);
     root.add(plume);
     for (let i = 0; i < 8; i++) {
       const o = mesh(
@@ -300,6 +391,17 @@ export function spacecraft(glow) {
     }
     rod([s * 2.33, 0.87, 2.33], [s * 3.48, 2.74, 4.88], 0.37, graphite, 0.07);
     rod([s * 2.48, 1.1, 2.68], [s * 3.47, 2.72, 4.88], 0.12, armor, 0.055);
+    for (let j = 0; j < 2; j++) {
+      const fin = mesh(
+        new T.BoxGeometry(0.095, 0.29, 1.17 - j * 0.24),
+        j ? brass : edge,
+        s * (3.04 + j * 0.16),
+        1.96 + j * 0.31,
+        3.88 + j * 0.29,
+      );
+      fin.rotation.z = -s * 0.45;
+      fin.rotation.x = -0.36;
+    }
     rod([s * 7.95, 0.28, 4.83], [s * 8.15, 0.28, 5.04], 0.075, hot);
     for (const z of [0.45, 3.3]) {
       gear.add(

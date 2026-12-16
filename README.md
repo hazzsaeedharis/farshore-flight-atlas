@@ -4,9 +4,16 @@ Fly the Vesperwing, an original alien survey craft, between three illustrated wo
 
 [Open the flight atlas](https://hazzsaeedharis.github.io/farshore-flight-atlas/)
 
-Drag to orbit the docked spacecraft, or pinch and scroll to zoom. Launch to switch to a chase camera. Use the arrow keys or WASD to bank, climb and descend. The throttle adjusts speed. Choose **Enter orbit** for free flight against a starfield above the planet, then **Approach station** to transfer back to local airspace. Touch screens have on-screen flight controls. **Land at station** initiates an assisted return and touchdown. Selecting a destination transfers the craft directly to that pad. Local flight covers a 760 m radius around each site. Height is measured relative to the landing pad.
+## Flying between stations
 
-The **Landing site** menu works in fullscreen and during flight. Choosing another site takes you straight to its pad. Opening **Controls** pauses flight until you close it.
+Start on Aurelia with New York straight ahead. Choose a destination from the menu or cards to set a course. Changing course preserves your position, heading and momentum. Travel takes place in a shared, compressed flight area. The distances, speeds and atmospheric transitions are tuned for short flights.
+
+- Press **Space** or choose **Take off** to lift off vertically. Use **W / S** for throttle and hold **Shift** for full power.
+- Use **↑ / ↓** for pitch, **← / →** or **A / D** to bank and turn, and **Q / E** for fine rudder control. Release the controls to level off.
+- Climb past 380 m into space, follow the course arrow and descend toward the station. The arrow shows horizontal bearing. The target readout measures horizontal distance to the pad.
+- Reduce speed on approach. Press **Space** to brake into a hover. With level wings and less than 10 m of horizontal distance, hold **↓** to settle onto the deck. Near-zero throttle allows vertical movement. The ship maintains clearance away from the pad.
+- Press **P** or choose **Autopilot** to fly a guided route, including takeoff and landing. Steer or change throttle to take over. Opening **Controls** pauses flight.
+- On touchscreens use the arrows, throttle slider and **B** for braking. Drag to orbit and pinch to zoom while docked.
 
 The craft, landing decks, terminals and nearby terrain are 3D geometry. The distant horizons use illustrated panoramas. New York is a scenic interpretation. A browser without WebGL 2 can still explore the three destination illustrations.
 
