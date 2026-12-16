@@ -179,8 +179,22 @@ export function district(city, x, z) {
       : "New York waters";
   if (area !== 1)
     return ["", "", "The Bronx", "Brooklyn", "Queens", "Staten Island"][area];
+  if (x > -630 && x < 82 && z > -1640 && z < -1340) return "Times Square";
+  if (x > -28 && x < 166 && z < -1764 && z > -2040) return "Bryant Park";
+  if (x > -174 && x < 22 && z < -2310 && z > -2470)
+    return "Grand Central Terminal";
+  if (Math.hypot(x - 685, z + 1974) < 108) return "Empire State Building";
+  if (Math.hypot(x - 5253, z + 1860) < 125) return "One World Trade Center";
+  if (Math.hypot(x + 46, z + 2575) < 88) return "Chrysler Building";
   if (Math.abs(x) < 44 && z < -100 && z > -3250) return "42nd Street";
-  if (x < -1400 && x > -5490 && z < -1220 && z > -2050) return "Central Park";
+  if (
+    x < -1390 &&
+    x > -5500 &&
+    z < -1220 &&
+    z > -2060 &&
+    city.at(x, z)?.parks.some((p) => clearance(p, x, z) > 0)
+  )
+    return "Central Park";
   if (x > 4900) return "Lower Manhattan";
   if (x > 2050) return "Downtown";
   if (x < -5550) return "Upper Manhattan";

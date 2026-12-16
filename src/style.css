@@ -190,6 +190,13 @@ h2 {
 h1 {
   margin: 5px 0 7px;
 }
+#instruments:not(:empty) {
+  display: block;
+  font: 13px/1.8 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+  white-space: pre;
+}
 #detail,
 #hint {
   color: #f2f7fae6;
@@ -328,7 +335,7 @@ dd {
   overflow: hidden;
   clip-path: inset(50%);
 }
-@media (max-width: 720px) {
+@media (max-width: 850px) {
   :root {
     --edge: 17px;
   }
@@ -369,6 +376,11 @@ dd {
     bottom: -27px;
     max-width: 95vw;
     white-space: nowrap;
+  }
+  #instruments:not(:empty) {
+    font-size: 11px;
+    white-space: normal;
+    max-width: 57vw;
   }
   #detail {
     display: block;

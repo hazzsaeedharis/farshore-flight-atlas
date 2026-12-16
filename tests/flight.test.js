@@ -21,6 +21,8 @@ import {
   surfaceAt,
   street,
 } from "../src/terrain.js";
+import { Group, Matrix4, Texture } from "three";
+import { traffic } from "../src/traffic.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 const city = [];
@@ -290,5 +292,78 @@ test("other surfaces continue past their old radius", () => {
     assert.equal(f.phase, "docked");
     assert.equal(f.y, -site.height);
     assert.equal(f.local, site);
+  }
+});
+
+test("Midtown pass names the sights and slows down low over Times Square", () => {
+  const f = flyover(),
+    seen = new Set();
+  for (let i = 0; i < 55 * 30; i++) {
+    step(f, new Set(), 1 / 30, city);
+    const spot = district(city.city, f.x, f.z - ny.z);
+    seen.add(spot);
+    if (spot === "Times Square") {
+      assert.ok(f.speed < 36 && f.y - street >= 15 && f.y - street < 20);
+    }
+    if (f.auto) break;
+  }
+  for (const name of [
+    "42nd Street",
+    "Times Square",
+    "Bryant Park",
+    "Grand Central Terminal",
+  ])
+    assert.ok(seen.has(name), name);
+  for (const [x, z, name] of [
+    [685, -1974, "Empire State Building"],
+    [-46, -2575, "Chrysler Building"],
+    [5253, -1860, "One World Trade Center"],
+  ])
+    assert.equal(district(city.city, x, z), name);
+});
+
+test("traffic moves, stays clear of a parked ship and vanishes at high altitude", () => {
+  const root = new Group();
+  const cars = traffic(root, city.city, new Texture());
+  const m = new Matrix4();
+  function positions(time, y) {
+    cars.update(0, y, -1480, time);
+    const result = [];
+    for (const mesh of root.children) {
+      assert.ok(mesh.count <= mesh.instanceMatrix.count);
+      if (!mesh.material.vertexColors) continue;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, m);
+        result.push([m.elements[12], m.elements[14]]);
+      }
+    }
+    return result;
+  }
+  const moving = positions(3, 10);
+  assert.ok(moving.some(([x, z]) => Math.hypot(x, z + 1480) < 14));
+  assert.notDeepEqual(positions(3.2, 10), moving);
+  assert.ok(
+    positions(3, street).every(([x, z]) => Math.hypot(x, z + 1480) >= 14),
+  );
+  assert.equal(positions(4, 600).length, 0);
+  cars.dispose();
+});
+
+test("the return to the Hudson descends progressively instead of diving over the pad", () => {
+  for (const from of [sites[0], sites[2]]) {
+    const f = parked(from);
+    travel(f, ny);
+    let approach = false;
+    for (let i = 0; i < 45 * 30 && f.phase !== "docked"; i++) {
+      const before = f.pitch;
+      step(f, new Set(), 1 / 30, f.local === ny ? city : []);
+      assert.ok(Math.abs(f.pitch - before) < 0.055);
+      if (f.local === ny && range(f, ny) < 145 && range(f, ny) > 115) {
+        assert.ok(f.y < 410 && f.climb < -45);
+        approach = true;
+      }
+    }
+    assert.ok(approach);
+    assert.equal(f.phase, "docked");
   }
 });

@@ -1,19 +1,25 @@
 # Farshore Flight Atlas
 
-[Play Farshore](https://hazzsaeedharis.github.io/farshore-flight-atlas/) in a modern browser with WebGL 2. The opening flight follows 42nd Street from the Hudson through Midtown Manhattan. Leave it running to visit Vesper and Aurelia, then return to Earth. If your device prefers reduced motion, you start parked at Hudson Terminal. Use **?** to pause or restart the tour.
+[Play Farshore](https://hazzsaeedharis.github.io/farshore-flight-atlas/) in a modern browser with WebGL 2. The opening flight follows 42nd Street from the Hudson through Midtown Manhattan at night, slowing down for Times Square. Leave it running to visit Vesper and Aurelia, then return to Earth. If your device prefers reduced motion, you start parked at Hudson Terminal. Use **?** to pause or restart the tour.
 
 ## Flying
 
 - Hold **W** or drag up to fly. Release to hover. Tap the scene or steer to take over from a guided flight. Sound starts on interaction. **M** or the speaker toggles sound.
-- Use **← →** or **A / D** to turn, **↑ ↓** to climb or descend, **Shift** to boost, **Q / E** for fine turns and **S** to back up slowly. Touch controls for height appear when you take over.
-- Hover and use a short drag or hold **Space + WASD** for small adjustments. Land when the green ring appears with **L**, **Land here** or by holding **↓**. Steer or press **L** again to cancel assisted landing. Take off with **Space**, **W** or **Take off**.
+- Use **← →** or **A / D** to turn, **↓** to pull up and **↑** to descend, **Shift** to boost, **Q / E** for fine turns and **S** to back up slowly. Touch buttons keep their labeled climb and descend directions. The readout shows speed in km/h, including vertical motion, plus clearance in metres above the surface. During orbital travel the height uses the terminal as its reference.
+- Hover and use a short drag or hold **Space + WASD** for small adjustments. Land when the green ring appears with **L**, **Land here** or by holding **↑**. Steer or press **L** again to cancel assisted landing. Take off with **Space**, **W** or **Take off**.
 - Open **Worlds** to fly to a destination. Choose your current world to return to its terminal. **P** toggles automatic travel. Distances between planets are compressed. Climb above 850 m for manual spaceflight, follow the bearing and descend over the destination.
 
 ## New York
 
 Fly east from Hudson Terminal along 42nd Street. Turn left for Central Park and Upper Manhattan or right for Lower Manhattan. Distance from a terminal never forces liftoff or prevents landing. Choose a clear street, park, river or flat roof with space for the wings and landing gear. A wall or roof edge can block a landing.
 
-The map uses local metre coordinates, rotated to follow 42nd Street. Manhattan has individual building outlines with simplified roofs and estimated setbacks. Other boroughs use lower-detail city blocks and selected taller buildings. Facades, lighting, the terminal and distant horizons are artistic interpretations. Street widths are approximate. Roads and bridges use flat geometry. This is a flight game, with no live map service.
+Watch the place name under the flight instruments. The route passes Times Square, Bryant Park and Grand Central Terminal. Fly close to the Chrysler Building, Empire State Building and One World Trade Center to see their names. Labels use approximate footprints and nearby streets.
+
+The map uses local metre coordinates, rotated to follow 42nd Street. Manhattan has individual building outlines with simplified roofs and estimated setbacks. Other boroughs use lower-detail city blocks and selected taller buildings. Facades, lighting, the terminal and distant horizons are artistic interpretations. Street widths are approximate. Roads and bridges use flat geometry. The cars follow timed, simplified lanes near the ship and clear a landing space. Park features are painted on the land surface. The simulation uses no live traffic or map service.
+
+The night scenery draws on [Times Square displays](https://www.timessquarenyc.org/business-community/advertisement-sponsorships), the [Central Park Conservancy map](https://assets.centralparknyc.org/media/documents/CPCWeb_Downloadablemaps_202407_General.pdf), [Bryant Park](https://bryantpark.org/the-park/hours-and-directions), [Grand Central](https://grandcentralterminal.com/), the [Chrysler crown](https://smarthistory.org/van-alen-the-chrysler-building/), [Empire State tower lights](https://www.esbnyc.com/about/tower-lights/calendar) and [One World Trade Center](https://www.som.com/projects/one-world-trade-center/). All billboard designs are original.
+
+The orbital transition blends the modelled landing zone into a separate globe view. Visual references include NASA imagery of [Earth’s atmospheric limb](https://eol.jsc.nasa.gov/Collections/EarthObservatory/articles/EarthsLimbwithaCrescentMoon.htm), [coral lagoons](https://science.nasa.gov/missions/landsat/landsat-takes-the-temperature-of-atoll-lagoons/) and [Io](https://science.nasa.gov/jupiter/jupiter-moons/io/facts/).
 
 ## Map sources and offline preparation
 

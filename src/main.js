@@ -7,8 +7,8 @@ const guide = $("guide"),
   picker = $("picker"),
   canvas = $("view");
 const flightKeys = {
-  ArrowUp: "up",
-  ArrowDown: "down",
+  ArrowUp: "down",
+  ArrowDown: "up",
   ArrowLeft: "left",
   ArrowRight: "right",
   KeyW: "faster",
@@ -56,9 +56,21 @@ function telemetry(f, local) {
   const docked = phase === "docked",
     guided = f.tour || f.auto;
   const orbit = phase === "space" || phase === "atmosphere";
-  const height = Math.max(0, Math.round(f.y - f.ground));
+  const height = Math.max(0, Math.round(f.y - (orbit ? 0 : f.ground)));
+  const speed = Math.round(
+    3.6 * Math.hypot(f.speed * Math.cos(f.pitch) + f.trimZ, f.trimX, f.climb),
+  );
+  text(
+    "instruments",
+    docked
+      ? ""
+      : speed +
+          " km/h  ·  " +
+          height +
+          (orbit ? " m altitude" : " m above surface"),
+  );
   const city = local.id === "new-york" && !orbit;
-  const spot = city ? f.area || local.port : local.port;
+  const spot = city && f.surface !== "Pad" ? f.area || local.port : local.port;
   const surface =
     spot === "42nd Street" && f.surface === "Street" ? "Roadway" : f.surface;
   const target = f.target;
@@ -90,16 +102,20 @@ function telemetry(f, local) {
           : "Free flight",
   };
   text("region", state[phase]);
-  let detail = spot + " · " + height + " m" + (surface ? " · " + surface : "");
+  let detail = spot + (surface ? " · " + surface : "");
   if (orbit) detail = route + " · " + Math.round(distance) + " m";
-  else if (docked)
-    detail = f.surface === "Pad" ? "Ready for takeoff" : spot + " · " + surface;
-  else if (f.auto) detail = "Flying to " + target.name;
+  else if (docked && f.surface === "Pad") detail = "Ready for takeoff";
+  else if (f.auto)
+    detail = (city ? spot + " · " : "") + "Flying to " + target.name;
   else if (f.tour)
     detail =
       f.z > local.z - 120
         ? "Hudson River → 42nd Street"
-        : "42nd Street · Midtown Manhattan";
+        : spot === "Times Square"
+          ? "Times Square · Broadway"
+          : spot === "42nd Street"
+            ? "42nd Street · Midtown Manhattan"
+            : spot;
   text("detail", detail);
   const canLand = flying && !guided && (f.speed < 6 || f.landing) && f.surface;
   action.hidden = !(canLand || (docked && !guided));
@@ -113,7 +129,7 @@ function telemetry(f, local) {
   else if (!f.surface && f.speed < 6 && flying)
     hint = "Move away from the edge";
   else if (!f.landing && flying && f.speed < 3)
-    hint = touch ? "Drag up to fly" : "W to fly · Arrows to steer";
+    hint = touch ? "Drag up to fly" : "W to fly · ↓ climb · ↑ descend";
   text("hint", hint);
   text("announce", place + " · " + $("region").textContent);
 }
@@ -153,6 +169,7 @@ function scenic(site) {
   text("name", site.name);
   text("region", "Scenic view");
   text("detail", "Interactive flight unavailable");
+  text("instruments", "");
   document.querySelector(".still").style.backgroundImage =
     'url("' + import.meta.env.BASE_URL + "assets/" + site.id + '.webp")';
 }

@@ -21,9 +21,9 @@ export const sites = [
     type: "Earth",
     port: "Hudson Terminal",
     code: "NYC",
-    light: 0xffc299,
-    sky: 0x7d89a8,
-    ground: 0x294457,
+    light: 0x99baff,
+    sky: 0x17223f,
+    ground: 0x091734,
     height: 19,
   },
   {
@@ -177,13 +177,12 @@ export function step(f, keys, seconds, barriers = []) {
     speed = 0;
     if (t === 1) f.phase = "flying";
   } else if (f.tour && !f.auto) {
-    speed = clamp((f.z - local.z + 2380) * 1.6, 0, 81);
+    const east = local.z - f.z;
+    const square = clamp((Math.abs(east - 1460) - 145) / 245, 0, 1);
+    speed = clamp((2380 - east) * 1.6, 0, 24 + 57 * square);
     f.throttle = speed / maxSpeed;
-    vertical = clamp(
-      (48 + Math.max(0, f.z - local.z + 140) * 0.15 - f.y) * 2,
-      -14,
-      0,
-    );
+    const altitude = 1 + 22 * square + Math.max(0, 220 - east) * 0.17;
+    vertical = clamp((altitude - f.y) * 2, -16, 11);
   } else if (f.auto) {
     const error = dist > 1.6 ? bearing(f, f.target) : 0;
     const course = clamp(error * 2.7, -1.15, 1.15);
@@ -195,34 +194,46 @@ export function step(f, keys, seconds, barriers = []) {
       Math.max(0, Math.cos(error)) ** 3;
     if (dist < 1.6) speed = 0;
     // Climb out of a street or valley before crossing a nearby wall.
-    const obstacle = local.id === "new-york" ? 558 : 76;
     const departure = local !== f.target;
     const approach = !departure && dist > 34;
+    // The last 750 m around Hudson Terminal are clear above 210 m.
+    const clearance =
+      local.id === "new-york"
+        ? 210 + 348 * clamp((dist - 320) / 430, 0, 1)
+        : 76;
+    const obstacle = departure
+      ? local.id === "new-york"
+        ? 558
+        : 76
+      : clearance * clamp((dist - 22) / 102, 0, 1);
     const altitude = departure
       ? 960
       : dist < 2
         ? -1
-        : Math.max(
-            approach ? obstacle : 0,
-            Math.min(f.y < 570 ? 558 : 960, dist * 0.64),
-          );
-    if ((departure || approach) && f.y < obstacle - 4) speed = 0;
+        : Math.max(obstacle, Math.min(f.y < 570 ? 558 : 960, dist * 0.64));
+    if (departure || approach)
+      speed *= clamp((f.y - obstacle + 4) / (departure ? 45 : 4), 0, 1);
     // Leave the local surface before entering another planet's coordinates.
     if (departure && dist < 950 && f.y < 850) speed = 0;
     f.throttle = speed / maxSpeed;
     vertical = clamp(
       (altitude - f.y) * 1.3,
-      -Math.min(116, 4 + f.y * 0.51),
-      115 + 55 * space,
+      -Math.min(98, 4 + f.y * 0.51),
+      105 + 16 * space,
     );
     pitch = clamp(
-      Math.atan2(vertical, Math.max(18, speed)) * 0.75,
+      Math.atan2(f.climb, Math.max(60, f.speed)) * 0.68,
       -0.53,
       0.61,
     );
   }
   f.bank = damp(f.bank, bank, 4.1, dt);
-  f.pitch = damp(f.pitch, pitch * clamp(f.speed / 22, 0, 1), 3.8, dt);
+  f.pitch = damp(
+    f.pitch,
+    pitch * clamp(f.speed / (f.auto ? 65 : 22), 0, 1),
+    f.auto ? 2.4 : 3.8,
+    dt,
+  );
   if (!f.auto) turn += Math.tan(f.bank) * (0.78 - 0.31 * space);
   f.yaw -= turn * dt;
   f.speed = damp(
@@ -276,7 +287,7 @@ export function step(f, keys, seconds, barriers = []) {
         : clamp((f.y - f.ground) * 0.85, 5, 62 + space * 80);
     vertical = f.speed * Math.sin(f.pitch) + lift * hover * descent;
   }
-  f.climb = damp(f.climb, vertical, 5, dt);
+  f.climb = damp(f.climb, vertical, f.auto && f.y > 55 ? 3.1 : 5, dt);
   f.y += f.climb * dt;
   const ground = test(f.x - local.x, f.z - local.z);
   f.ground = ground.top;

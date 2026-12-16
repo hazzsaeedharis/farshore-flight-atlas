@@ -30,14 +30,18 @@ function sky(site) {
     void main(){vec3 d=normalize(dir);float lon=atan(d.x,d.z);float u=.5+(lon+.66)/3.14159265;
     float v=shore+asin(d.y)/.66;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
     if(shore>.7){
-      vec3 dusk=mix(vec3(.29,.32,.45),vec3(.92,.44,.205),smoothstep(-.7,.8,d.x)*.64);
-      c=mix(dusk,texture2D(plate,vec2(u,clamp(.85+.6*d.y,.85,.995))).rgb,smoothstep(-.008,.24,d.y));
-      c=mix(c,zenith*.65,1.-smoothstep(-.18,0.,d.y));
-    }else c=mix(c,zenith*.28,1.-smoothstep(-.03,.15,v));
-    c=mix(c,zenith,smoothstep(.94,1.55,v));
-    c=mix(c,zenith*.72,space*.72);
-    c*=1.-space*.66*smoothstep(-.25,.25,d.y);
-    gl_FragColor=vec4(c,1.-smoothstep(.29,.92,space+space*(1.-space)*d.y));
+      vec3 haze=mix(vec3(.055,.078,.19),vec3(.27,.088,.085),smoothstep(-.8,1.,d.x));
+      c=mix(haze,zenith*.3,smoothstep(-.08,.32,d.y))*.88;
+      c=mix(c,zenith,1.-smoothstep(-.16,.0,d.y));
+    }else{
+      c=mix(c,zenith*.28,1.-smoothstep(-.03,.15,v));
+      c=mix(c,zenith,smoothstep(.94,1.55,v));
+    }
+    float layer=space+space*(1.-space)*d.y*.76;
+    float limb=exp(-5.*abs(d.y+.3*space));
+    vec3 air=zenith*.46+vec3(.11,.33,.68)*limb;
+    c=mix(c,air,smoothstep(.1,.77,layer));
+    gl_FragColor=vec4(c,1.-smoothstep(.19,1.,layer));
     #include <colorspace_fragment>
     }`,
   });
@@ -200,21 +204,39 @@ export function world(site, city) {
     if(water>.5){
       float ripple=(n-.5)*.11+(fine-.5)*.06;
       float u=.5+(atan(-v.x,-v.z)+.66)/3.14159265;
-      float elevation=clamp(min(shore,.21)+v.y*1.45+ripple,min(shore,.21),.95);
+      float elevation=clamp(.21+v.y*1.45+ripple,.21,.95);
       vec3 reflection=texture2D(plate,vec2(u+ripple*.07,elevation)).rgb;
+      if(shore>.7){
+        float band=noise(vec2(93.*u+ripple*4.,1.));
+        float glitter=smoothstep(.56,.91,band)*smoothstep(-.05,.06,ripple);
+        reflection=vec3(.01,.025,.077)+glitter*mix(vec3(.11,.38,.82),vec3(1.,.51,.19),band);
+      }
+      if(shore<.7){
+        float depth=noise(p.xz*.004+noise(p.xz*.017)*.32);
+        c=mix(c*vec3(.38,.48,.75),vec3(.115,.62,.48),smoothstep(.22,.74,depth));
+        c+=vec3(.44,.67,.59)*smoothstep(.71,.81,depth)*(.4+n*.4);
+      }
       c=mix(c,reflection,.12+.53*pow(1.-abs(v.y),3.));
       c+=vec3(.24,.32,.30)*smoothstep(.043,.079,ripple)*(1.-smoothstep(90.,300.,dist));
     }else{
-      c*=.42+noise(p.xz*.067)+noise(p.xz*1.7)*.4;
+      float rock=noise(p.xz*.008+noise(p.xz*.033)*.28);
+      float seam=abs(rock-.47+.022*(n-.5));
+      float fissure=(1.-smoothstep(.0,.015,seam))*smoothstep(.52,.75,noise(p.xz*.003));
+      c*=.25+rock*rock+noise(p.xz*.067)*.55+fine*.3;
+      c+=vec3(1.,.112,.008)*fissure*(.67+.27*sin(time*.8+p.x*.03));
+
     }
     c=mix(c,fogTint,.42*smoothstep(150.,920.,dist));
-    gl_FragColor=vec4(c,(1.-smoothstep(2400.,5400.,dist))*(1.-smoothstep(.04,.44,space)));
+    c=mix(c,fogTint*.72,smoothstep(1150.,3200.,dist));
+
+    gl_FragColor=vec4(c,(1.-smoothstep(2400.,5400.,dist))*(1.-smoothstep(.06,.68,space)));
     #include <colorspace_fragment>
     }`,
     }),
   );
   base.rotation.x = -Math.PI / 2;
   base.position.y = -site.height;
+  base.renderOrder = -6;
   root.add(base);
 
   // The deck, landing feet and flight altitude share y = 0 at touchdown.
@@ -372,7 +394,7 @@ export function world(site, city) {
   let skyline;
   if (site.id === "new-york") {
     barriers.city = city;
-    skyline = buildCity(root, rand, city);
+    skyline = buildCity(root, rand, city, sharedGlow);
   } else
     for (let i = 0; i < 65; i++) {
       const a = rand() * Math.PI * 2,
@@ -478,14 +500,14 @@ export function world(site, city) {
     root,
     horizon,
     barriers,
-    update(t, space, x, z) {
+    update(t, space, x, z, y) {
       base.position.set(x, -site.height, z);
       base.material.uniforms.time.value = t;
       horizon.material.uniforms.space.value = space;
-      const visibility = 1 - T.MathUtils.smoothstep(space, 0.03, 0.43);
+      const visibility = 1 - T.MathUtils.smoothstep(space, 0.06, 0.68);
       for (const m of surfaces) m.opacity = visibility;
       glowMat.opacity = 0.75 * visibility;
-      skyline?.update(x, z, visibility);
+      skyline?.update(x, z, visibility, t, y);
     },
     dispose() {
       const geo = new Set(),

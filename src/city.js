@@ -1,5 +1,8 @@
 import * as T from "three";
 import { street, tileSize, tileKey, cityMap } from "./terrain.js";
+import { traffic } from "./traffic.js";
+import { timesSquare } from "./square.js";
+import { crown, centralPark } from "./landmarks.js";
 import mapURL from "./nyc.bin?url";
 
 export async function loadCity() {
@@ -21,67 +24,78 @@ function atlas(rand) {
   }
   for (let style = 0; style < 6; style++) {
     const wall = [
-      "#344558",
-      "#b9896d",
-      "#404855",
-      "#9ca1a1",
-      "#734640",
-      "#d2bda6",
+      "#202e43",
+      "#342533",
+      "#243046",
+      "#35394d",
+      "#412933",
+      "#504552",
     ][style];
     const glass = [
-      "#385b74",
-      "#252934",
-      "#284154",
-      "#526475",
-      "#302e36",
-      "#393b43",
+      "#12243e",
+      "#101526",
+      "#102038",
+      "#15283e",
+      "#14182a",
+      "#191f33",
     ][style];
     const w = [30, 19, 29, 25, 17, 21][style],
       h = [27, 22, 22, 25, 20, 24][style];
     const top = style * 256;
     paint(0, top, 1024, 256, wall);
     for (let y = top; y < top + 256; y += 32) {
-      const lit = 0.04 + rand() * 0.27;
+      const lit = 0.09 + rand() * (style % 2 ? 0.28 : 0.57);
+      const lamp = ["#ffda93", "#fff1cd", "#b3d9ff", "#ffae6c", "#e7faff"][
+        Math.floor(rand() * 5)
+      ];
       paint(0, y, 1024, 3, "#14182199");
       for (let x = 0; x < 1024; x += 32) {
         const a = x + (32 - w) / 2;
         const on = rand() < lit;
+        paint(a, y + 4, w, h, on ? lamp : glass);
         paint(
           a,
           y + 4,
           w,
-          h,
-          on
-            ? ["#ffda95", "#ffc584", "#c4e6f4", "#efab60"][
-                Math.floor(rand() * 4)
-              ]
-            : glass,
+          2 + rand() * h * 0.65,
+          on ? "#17162b99" : "#54709c33",
         );
-        paint(a, y + 4, w, 3 + rand() * 11, on ? "#52352c91" : "#12192366");
-        paint(a, y + 7, w, h - 4, rand() < 0.5 ? "#fff1c310" : "#09162633");
-        paint(x + 15, y + 4, 2, h, "#171f2566");
-        paint(a, y + 5, 2, h - 1, "#d4ebff55");
+        if (on) {
+          paint(a, y + 5, w, h - 2, rand() < 0.5 ? "#30243a88" : "#44262b22");
+          paint(a + rand() * (w - 6), y + h - 4, 6, 8, "#17172aab");
+          paint(a, y + 5, w, 2, "#fffde466");
+        }
+        paint(x + 15, y + 4, 2, h, "#11192c99");
+        paint(a, y + 4, w, 1, "#b8dfff44");
       }
     }
   }
-  paint(0, 1536, 1024, 256, "#59616a");
+  paint(0, 1536, 1024, 256, "#2e3447");
   for (let i = 0; i < 32; i++) {
-    paint(32 * i, 1536, 1, 256, "#353c47");
-    paint(0, 1536 + 32 * i, 1024, 1, "#353c47");
+    paint(32 * i, 1536, 1, 256, "#1b2335");
+    paint(0, 1536 + 32 * i, 1024, 1, "#1b2335");
     if (i % 3 === 0) {
       paint(i * 32 + 4, 1544, 55, 47, "#242b32");
-      paint(i * 32 + 2, 1540, 51, 46, "#939b9c");
+      paint(i * 32 + 2, 1540, 51, 46, "#555c6a");
       for (let j = 0; j < 6; j++)
         paint(i * 32 + 7, 1547 + j * 6, 39, 3, "#414952");
     }
   }
-  paint(0, 1792, 1024, 256, "#303642");
+  paint(0, 1792, 1024, 256, "#1c2335");
   for (const s of [-1, 1]) {
-    paint(0, 1920 + s * 3, 1024, 2, "#fdb543");
-    paint(0, 1920 + s * 112, 1024, 3, "#dddace");
-    for (let k = 0; k < 8; k++) paint(k * 128, 1920 + s * 55, 53, 3, "#cfd3d1");
+    for (let i = 0; i < 1600; i++)
+      paint(
+        rand() * 1024,
+        1920 + s * rand() * 127,
+        rand() * 36,
+        1,
+        "#a8bfff10",
+      );
+    paint(0, 1920 + s * 3, 1024, 2, "#d68f38");
+    paint(0, 1920 + s * 112, 1024, 3, "#abb3bb");
+    for (let k = 0; k < 8; k++) paint(k * 128, 1920 + s * 55, 53, 3, "#a2adbd");
   }
-  for (let k = 0; k < 14; k++) paint(16, 1800 + k * 18, 38, 10, "#ddddcc");
+  for (let k = 0; k < 14; k++) paint(16, 1800 + k * 18, 38, 10, "#7f8293");
   const map = new T.CanvasTexture(tile);
   map.wrapS = T.RepeatWrapping;
   map.colorSpace = T.SRGBColorSpace;
@@ -118,7 +132,8 @@ function ground(outlines, y, material) {
   return mesh(vertices, [], [], indices, material);
 }
 
-function block(tile, material, far, shadow) {
+function block(tile, material, far, shadow, trim) {
+  const landmarks = [];
   const v = [],
     uv = [],
     colors = [],
@@ -137,6 +152,13 @@ function block(tile, material, far, shadow) {
   for (const p of tile.roofs) {
     const height = p[0];
     if (far && height < (far === 1 ? 12 : 68)) continue;
+    if (height >= 319) {
+      const lights = crown(p, trim);
+      if (lights) {
+        landmarks.push(lights);
+        continue;
+      }
+    }
     const seed = Math.abs(p[1] * 757 + p[2] * 173);
     const style = height > 68 ? [0, 2, 3, 0, 5][seed % 5] : seed % 6;
     const tint = 0.49 + (seed % 29) / 45;
@@ -188,22 +210,22 @@ function block(tile, material, far, shadow) {
         shadowIx.push(n, n + 1, n + 2, n, n + 2, n + 3);
       }
       const end = Math.max(1, Math.round(len / 2.5)) / 32;
-      const light =
-        tint * (0.4 + 0.81 * Math.max(0, (dx * 0.82 + dz * 0.55) / len));
+      const light = tint * (0.85 + 0.5 * Math.abs(dx / len));
       const floors = Math.max(1, Math.round(height / 3.45));
-      const step = far === 2 ? floors : 8;
+      const step = far === 2 ? 24 : 8;
       for (let f = 0; f < floors; f += step) {
         const next = Math.min(f + step, floors);
         const low = (f * height) / floors,
           high = (next * height) / floors;
-        const dark = light * (0.42 + 0.75 * Math.min(1, low / 65));
-        const bright = light * (0.42 + 0.75 * Math.min(1, high / 65));
-        const start = far === 2 ? 0 : 1 - (next - f) / 8;
+        const dark = light * (0.69 + 0.58 * Math.min(1, low / 65));
+        const bright = light * (0.69 + 0.58 * Math.min(1, high / 65));
+        const start = 1 - (next - f) / step;
+        const u = ((seed + (11 * f) / 8) % 32) / 32;
         quad();
-        vertex(x, low, z, 0, style, 1, dark);
-        vertex(X, low, Z, end, style, 1, dark);
-        vertex(X, high, Z, end, style, start, bright);
-        vertex(x, high, z, 0, style, start, bright);
+        vertex(x, low, z, u, style, 1, dark);
+        vertex(X, low, Z, u + end, style, 1, dark);
+        vertex(X, high, Z, u + end, style, start, bright);
+        vertex(x, high, z, u, style, start, bright);
       }
     }
   }
@@ -229,72 +251,114 @@ function block(tile, material, far, shadow) {
       }
     }
   const buildings = mesh(v, uv, colors, ix, material);
+  buildings.renderOrder = -2;
+  for (const light of landmarks) {
+    light.renderOrder = -2;
+    buildings.add(light);
+  }
   if (shadows.length) buildings.add(mesh(shadows, [], [], shadowIx, shadow));
   return buildings;
 }
 
-export function buildCity(root, rand, city) {
+export function buildCity(root, rand, city, glow) {
+  const square = timesSquare(root, glow);
+  const streets = traffic(root, city, glow);
   const surface = (color) =>
     new T.MeshBasicMaterial({ color, side: T.DoubleSide });
-  const stone = surface(0x545967),
-    green = surface(0x354f38);
+  const stone = surface(0x313247),
+    green = surface(0x102e33);
   const shadow = new T.MeshBasicMaterial({
     color: 0x111828,
     side: T.DoubleSide,
     transparent: true,
-    opacity: 0.46,
+    opacity: 0.24,
     depthFunc: T.LessDepth,
   });
   shadow.forceSinglePass = true;
   const buildings = new T.MeshBasicMaterial({
     map: atlas(rand),
+    toneMapped: false,
     vertexColors: true,
     side: T.DoubleSide,
   });
-  root.add(
-    ground(city.land, street, stone),
-    ground(city.parks, street + 0.08, green),
-  );
-  const active = new Map();
+  const land = ground(city.land, street, stone);
+  const parks = ground(city.parks, street + 0.08, green);
+  land.renderOrder = -5;
+  parks.renderOrder = -4;
+  root.add(land, parks);
+  const trim = new T.MeshBasicMaterial({
+    vertexColors: true,
+    toneMapped: false,
+  });
+  const park = centralPark(root, rand);
+  park.renderOrder = -3;
+  const materials = [stone, green, buildings, trim, park.material];
+  // Keep the same shader during the atmospheric fade.
+  for (const mat of materials) {
+    mat.transparent = true;
+    mat.forceSinglePass = true;
+  }
+  const active = new Map(),
+    pending = [];
   let lastX, lastZ;
-  function update(x, z, opacity) {
-    shadow.opacity = 0.46 * opacity;
-    for (const mat of [stone, green, buildings]) {
-      mat.transparent = opacity < 1;
-      mat.opacity = opacity;
-    }
-    const a = Math.floor(x / tileSize),
-      b = Math.floor(z / tileSize);
-    if (a === lastX && b === lastZ) return;
+  function remove(key) {
+    const part = active.get(key);
+    if (!part) return;
+    root.remove(part);
+    part.traverse((o) => o.geometry.dispose());
+    active.delete(key);
+  }
+  function queue(a, b) {
     lastX = a;
     lastZ = b;
+    pending.length = 0;
     const keep = new Set();
     for (let i = -6; i <= 6; i++)
       for (let j = -6; j <= 6; j++) {
         const dist = Math.max(Math.abs(i), Math.abs(j));
         const far = dist <= 2 ? 0 : dist <= 4 ? 1 : 2;
-        const k = tileKey(a + i, b + j),
-          tile = city.tiles.get(k);
+        const key = tileKey(a + i, b + j),
+          tile = city.tiles.get(key);
         if (!tile || (!tile.roofs.length && (!tile.roads.length || far === 2)))
           continue;
-        const key = 3 * k + far;
         keep.add(key);
-        if (!active.has(key)) {
-          const part = block(tile, buildings, far, shadow);
-          if (!part.geometry.index.count) {
-            part.geometry.dispose();
-            continue;
-          }
-          root.add(part);
-          active.set(key, part);
-        }
+        if (active.get(key)?.userData.far !== far)
+          pending.push({ key, far, tile, dist });
       }
-    for (const [key, part] of active)
-      if (!keep.has(key)) {
-        root.remove(part);
-        part.traverse((o) => o.geometry.dispose());
-        active.delete(key);
-      }
+    for (const key of active.keys()) if (!keep.has(key)) remove(key);
+    pending.sort((u, v) => v.dist - u.dist);
   }
-  return { update, dispose: () => buildings.map.dispose() };
+  function update(x, z, opacity, time, y) {
+    streets.update(x, y, z, time);
+    square.update(x, z, time, opacity);
+    shadow.opacity = 0.24 * opacity;
+    for (const mat of materials) mat.opacity = opacity;
+    const a = Math.floor(x / tileSize),
+      b = Math.floor(z / tileSize);
+    // Keep the previous detail level visible until its replacement is ready.
+    const first = lastX === undefined && opacity === 1;
+    if (a !== lastX || b !== lastZ) queue(a, b);
+    const deadline = performance.now() + 4;
+    while (pending.length) {
+      const { key, far, tile } = pending.pop();
+      const part = block(tile, buildings, far, shadow, trim);
+      remove(key);
+      if (part.geometry.index.count || part.children.length) {
+        part.userData.far = far;
+        root.add(part);
+        active.set(key, part);
+      } else part.geometry.dispose();
+      if (!first && performance.now() > deadline) break;
+    }
+  }
+  return {
+    update,
+    dispose() {
+      park.material.map.dispose();
+      buildings.map.dispose();
+      trim.dispose();
+      streets.dispose();
+      square.dispose();
+    },
+  };
 }

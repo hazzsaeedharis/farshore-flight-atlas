@@ -123,6 +123,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     paused = false,
     heading = 0,
     overhead = 0,
+    cameraPitch = 0,
     previous = 0,
     time = 0,
     lastData = -1,
@@ -169,7 +170,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     scene.add(terrain.root);
     scene.fog = new T.FogExp2(
       site.sky,
-      site.id === "new-york" ? 0.00054 : 0.0019,
+      site.id === "new-york" ? 0.00047 : 0.0019,
     );
   }
   function begin() {
@@ -261,7 +262,12 @@ export async function createViewer(canvas, onData, onFailure, sound) {
         35 + 6 * space,
       ),
     );
-    chase.phi = T.MathUtils.lerp(chase.phi + f.pitch * 0.65, 0.48, overhead);
+    cameraPitch = T.MathUtils.damp(cameraPitch, f.pitch, f.auto ? 2.45 : 7, dt);
+    chase.phi = T.MathUtils.lerp(
+      chase.phi + cameraPitch * (0.65 - space * 0.43),
+      0.48,
+      overhead,
+    );
     chase.radius += overhead * 9;
     chase.radius *= scale;
     chase.theta += heading;
@@ -280,7 +286,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     camAim
       .set(
         -4 * side * space,
-        3.2 + f.pitch * 3 * (1 - blend) - (5 + 13 * (1 - side)) * space,
+        3.2 + cameraPitch * 3 * (1 - blend) - (10 + 9 * (1 - side)) * space,
         -8 * (1 - blend) - 9 * space,
       )
       .applyAxisAngle(up, heading)
@@ -316,7 +322,10 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     );
     const local = f.local,
       space = vacuum(f);
-    if (local !== site) surface(local);
+    if (local !== site) {
+      surface(local);
+      renderer.compileAsync(terrain.root, camera, scene);
+    }
     if (before === "docked" && f.phase === "launching") begin();
     ship.position.set(f.x, f.y + 1.14, f.z);
     ship.rotation.set(f.pitch, f.yaw, -f.bank, "YXZ");
@@ -347,7 +356,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       }
       controls.update();
       clearCamera(dt);
-    } else follow(dt, space);
+    } else follow(dt, T.MathUtils.smoothstep(f.y, 320, 910));
     sun.position.set(f.x - 25, f.y + 38, f.z + 25);
     sun.target.position.copy(ship.position);
     sun.color.copy(light.setHex(site.light)).lerp(sunlight, space);
@@ -356,24 +365,42 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       2.6,
       space,
     );
+    const neon =
+      site.id === "new-york"
+        ? 1 -
+          T.MathUtils.smoothstep(
+            Math.hypot(f.x, f.z - site.z + 1480, f.y * 2),
+            50,
+            270,
+          )
+        : 0;
+    rim.color.setHex(0x8dbbff).lerp(light.setHex(0xff3f99), neon);
     rim.intensity = T.MathUtils.lerp(
-      site.id === "new-york" ? 1.35 : 2.4,
+      site.id === "new-york" ? 1.65 + neon * 3 : 2.4,
       2.4,
       space,
     );
     scene.environmentIntensity = 0.82 - 0.42 * space;
     renderer.clear();
-    if (space > 0) {
-      orbit ??= orbitalSky();
+    // Give the orbital textures a head start while the local sky is opaque.
+    if (!orbit && (f.y > 245 || (f.auto && local !== f.target))) {
+      orbit = orbitalSky();
+      renderer.compileAsync(orbit.scene, camera);
+    }
+    const transition = T.MathUtils.smoothstep(f.y, 425, 850);
+    if (transition > 0) {
       orbit.wind.value = time * 0.00055;
       orbit.stars.position.copy(camera.position);
       renderer.render(orbit.scene, camera);
       renderer.clearDepth();
     }
-    terrain.root.visible = space < 1;
-    if (terrain.root.visible) {
+    terrain.root.visible = transition < 1;
+    if (
+      terrain.root.visible ||
+      (local.id === "new-york" && f.auto && local === f.target)
+    ) {
       terrain.horizon.position.copy(camera.position).sub(terrain.root.position);
-      terrain.update(time, space, f.x - site.x, f.z - site.z);
+      terrain.update(time, transition, f.x - site.x, f.z - site.z, f.y);
     }
     renderer.render(scene, camera);
     if (now - lastData > 80 || before !== f.phase) {
@@ -449,7 +476,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     restart() {
       Object.assign(f, flyover());
       keys.clear();
-      heading = overhead = 0;
+      heading = overhead = cameraPitch = 0;
       controls.enabled = false;
       surface(f.local);
       onData(f, f.local);

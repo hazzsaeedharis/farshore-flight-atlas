@@ -110,7 +110,7 @@ try {
         assert.match(await text("detail"), /42nd Street · Roadway/);
         await button("Take off").click();
         await region("Hover");
-        assert.match(await text("detail"), /14 m/);
+        assert.match(await text("instruments"), /0 km\/h +· +14 m/);
         console.log(
           "PASS flyover, takeover, audio, pause, release to hover, street landing and relaunch",
         );
@@ -123,8 +123,17 @@ try {
         await button("Take off").click();
         await region("Hover");
         await p.keyboard.down("ArrowDown");
-        await region("Caldera Station");
+        await p.waitForFunction(() => {
+          const [speed, height] = document
+            .querySelector("#instruments")
+            .textContent.split("·")
+            .map((v) => parseInt(v, 10));
+          return speed > 25 && height > 18;
+        });
         await p.keyboard.up("ArrowDown");
+        await p.keyboard.down("ArrowUp");
+        await region("Caldera Station");
+        await p.keyboard.up("ArrowUp");
         console.log(
           "PASS interplanetary flight, rerouting and manual touchdown",
         );
@@ -139,10 +148,11 @@ try {
             descend.y + descend.height <= land.y,
         );
         await p.mouse.move(climb.x + 10, climb.y + 15);
-        const initial = await text("detail");
+        const initial = await text("instruments");
         await p.mouse.down();
         await p.waitForFunction(
-          (before) => document.querySelector("#detail").textContent !== before,
+          (before) =>
+            document.querySelector("#instruments").textContent !== before,
           initial,
         );
         await p.mouse.up();
