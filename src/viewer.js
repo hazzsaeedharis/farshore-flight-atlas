@@ -4,10 +4,12 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { spacecraft } from "./ship.js";
 import { world, sharedGlow } from "./world.js";
+import { cameraFraction } from "./terrain.js";
 import { orbitalSky } from "./orbit.js";
 import {
   parked,
   launch,
+  land,
   assist,
   step,
   nearest,
@@ -15,7 +17,7 @@ import {
   vacuum,
 } from "./flight.js";
 
-export function createViewer(canvas, onData, onFailure) {
+export function createViewer(canvas, onData, onFailure, sound) {
   const renderer = new T.WebGLRenderer({
     canvas,
     antialias: true,
@@ -70,6 +72,31 @@ export function createViewer(canvas, onData, onFailure) {
   scene.add(rim);
   const { ship, gear, exhaust } = spacecraft(sharedGlow);
   scene.add(ship);
+  // The reticle sits on the surface, so it stays put through a vertical descent.
+  const reticle = new T.Mesh(
+    new T.RingGeometry(7.7, 7.93, 80),
+    new T.MeshBasicMaterial({
+      color: 0xbfffac,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  );
+  reticle.rotation.x = -Math.PI / 2;
+  reticle.renderOrder = 3;
+  const contact = new T.Mesh(
+    new T.PlaneGeometry(33, 21),
+    new T.MeshBasicMaterial({
+      color: 0x030916,
+      map: sharedGlow,
+      transparent: true,
+      depthWrite: false,
+    }),
+  );
+  contact.rotation.x = -Math.PI / 2;
+  contact.renderOrder = 2;
+  scene.add(reticle, contact);
   const controls = new OrbitControls(camera, canvas);
   controls.enablePan = false;
   controls.enableDamping = true;
@@ -89,6 +116,7 @@ export function createViewer(canvas, onData, onFailure) {
     orbit,
     paused = false,
     heading = 0,
+    overhead = 0,
     previous = 0,
     time = 0,
     lastData = -1,
@@ -121,7 +149,7 @@ export function createViewer(canvas, onData, onFailure) {
     if (f.phase === "docked") home();
   }
   function home() {
-    controls.target.set(f.x, 1.9, f.z);
+    controls.target.set(f.x, f.y + 1.9, f.z);
     camera.position.copy(dockOffset).add(controls.target);
     controls.maxDistance = Math.max(43, dockOffset.length() * 1.25);
     controls.update();
@@ -145,15 +173,44 @@ export function createViewer(canvas, onData, onFailure) {
         camAim.subVectors(camera.position, ship.position),
       );
       controls.enabled = false;
-      heading = 0;
+      heading = f.yaw;
       launch(f);
       orbit ??= orbitalSky();
     }
     if (automatic) assist(f);
-    onData(f, site);
+    onData(f, nearest(f));
   }
   const up = new T.Vector3(0, 1, 0);
-  function follow(dt) {
+  const offset = new T.Vector3();
+  let cameraReach = 1;
+  function clearCamera(dt) {
+    if (site.id !== "new-york" || f.y > 145) {
+      cameraReach = 1;
+      return;
+    }
+    offset.subVectors(camera.position, ship.position);
+    const hit = cameraFraction(
+      f.x - site.x,
+      ship.position.y,
+      f.z - site.z,
+      offset.x,
+      offset.y,
+      offset.z,
+      terrain.barriers,
+    );
+    // Retract on contact, ease back out when a corner clears.
+    cameraReach = Math.min(hit, T.MathUtils.damp(cameraReach, 1, 6, dt));
+    if (cameraReach > 0.999) return;
+    const length = offset.length();
+    offset.x *= cameraReach;
+    offset.z *= cameraReach;
+    offset.y = Math.sqrt(
+      Math.max(0, length * length - offset.x ** 2 - offset.z ** 2),
+    );
+    camera.position.copy(ship.position).add(offset);
+    camera.lookAt(f.phase === "docked" ? controls.target : camAim);
+  }
+  function follow(dt, space) {
     const lifting = f.phase === "launching",
       landing = f.phase === "touchdown";
     const blend = lifting
@@ -165,9 +222,27 @@ export function createViewer(canvas, onData, onFailure) {
     heading +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-5 * dt));
     const scale = Math.max(1, 1.52 / camera.aspect);
-    const approach = 1 - T.MathUtils.smoothstep(Math.max(f.speed, f.y), 4, 45);
-    chase.setFromVector3(camAim.set(2, 7 + approach * 9, 25));
-    chase.phi += f.pitch * 0.65;
+    // Keep room for the destination on narrow, portrait screens.
+    const side = T.MathUtils.smoothstep(camera.aspect, 0.55, 1.8);
+    const approach =
+      1 - T.MathUtils.smoothstep(Math.max(f.speed, f.y - f.ground), 4, 45);
+    const hover =
+      !f.auto && !lifting && !landing && !space && f.throttle < 0.05;
+    overhead = T.MathUtils.damp(
+      overhead,
+      hover ? 1 - T.MathUtils.smoothstep(f.speed, 2, 20) : 0,
+      4,
+      dt,
+    );
+    chase.setFromVector3(
+      camAim.set(
+        1 + 9 * side * space,
+        7 + approach * 9 + (9 + 8 * (1 - side)) * space,
+        25 + 9 * space,
+      ),
+    );
+    chase.phi = T.MathUtils.lerp(chase.phi + f.pitch * 0.65, 0.34, overhead);
+    chase.radius += overhead * 13;
     chase.radius *= scale;
     chase.theta += heading;
     if (blend) {
@@ -181,14 +256,25 @@ export function createViewer(canvas, onData, onFailure) {
       chase.radius = T.MathUtils.lerp(chase.radius, departure.radius, blend);
     }
     camera.position.setFromSpherical(chase).add(ship.position);
-    camera.position.y = Math.max(2, camera.position.y);
+    camera.position.y = Math.max(f.ground + 2, camera.position.y);
     camAim
-      .set(0, 0.76 + f.pitch * 3 * (1 - blend), -4 * (1 - blend))
+      .set(
+        -4 * side * space,
+        0.76 + f.pitch * 3 * (1 - blend) - (5 + 13 * (1 - side)) * space,
+        -4 * (1 - blend) - 9 * space,
+      )
       .applyAxisAngle(up, heading)
       .add(ship.position);
+    // Frame the ground marker and the ship together even in landscape.
+    camAim.lerp(ship.position, overhead * 0.94);
+    camAim.addScaledVector(
+      up,
+      -overhead * Math.min(36, Math.max(0, f.y - f.ground)) * 0.5,
+    );
     camera.lookAt(camAim);
+    clearCamera(dt);
     camera.rotateZ(-f.bank * 0.25);
-    camera.fov = 42 + 11 * Math.min(1, f.speed / 260);
+    camera.fov = 42 + 11 * Math.min(1, f.speed / 260) + 10 * (1 - side) * space;
     camera.updateProjectionMatrix();
   }
   const light = new T.Color(),
@@ -201,13 +287,30 @@ export function createViewer(canvas, onData, onFailure) {
     previous = now;
     time += dt;
     const before = f.phase;
-    step(f, keys, dt, terrain.barriers);
+    if (drag && (keys.size || f.auto || f.landing || f.phase !== "flying"))
+      stopDrag();
+    step(f, trimKeys.size ? trimKeys : keys, dt, terrain.barriers);
     const local = nearest(f),
       space = vacuum(f, local);
     if (local !== site && range(f, local) < 1400) surface(local);
     ship.position.set(f.x, f.y + 1.14, f.z);
     ship.rotation.set(f.pitch, f.yaw, -f.bank, "YXZ");
-    gear.position.y = T.MathUtils.smoothstep(f.y, 0.2, 9) * 1.2;
+    const height = f.y - f.ground;
+    reticle.visible =
+      f.phase === "flying" &&
+      !f.auto &&
+      height < 150 &&
+      f.speed < 45 &&
+      !!f.surface;
+    reticle.position.set(f.x, f.ground + 0.135, f.z);
+    reticle.material.opacity =
+      0.86 * (1 - T.MathUtils.smoothstep(f.speed, 9, 45));
+    contact.visible = height < 29 && !!f.surface;
+    contact.material.opacity =
+      0.7 * (1 - T.MathUtils.smoothstep(height, 1, 29));
+    contact.position.set(f.x, f.ground + 0.11, f.z);
+    contact.rotation.z = f.yaw;
+    gear.position.y = T.MathUtils.smoothstep(height, 0.2, 9) * 1.2;
     gear.visible = gear.position.y < 1.2;
     exhaust.opacity = Math.min(1, f.speed / 86 + 0.14);
     if (f.phase === "docked") {
@@ -217,14 +320,25 @@ export function createViewer(canvas, onData, onFailure) {
         home();
       }
       controls.update();
-    } else follow(dt);
+      clearCamera(dt);
+    } else follow(dt, space);
     sun.position.set(f.x - 25, f.y + 38, f.z + 25);
     sun.target.position.copy(ship.position);
     sun.color.copy(light.setHex(site.light)).lerp(sunlight, space);
-    sun.intensity = 3.45 - space * 0.85;
+    sun.intensity = T.MathUtils.lerp(
+      site.id === "new-york" ? 1.65 : 3.45,
+      2.6,
+      space,
+    );
+    rim.intensity = T.MathUtils.lerp(
+      site.id === "new-york" ? 1.35 : 2.4,
+      2.4,
+      space,
+    );
     scene.environmentIntensity = 0.82 - 0.42 * space;
     renderer.clear();
     if (space > 0) {
+      orbit.wind.value = time * 0.00055;
       orbit.stars.position.copy(camera.position);
       renderer.render(orbit.scene, camera);
       renderer.clearDepth();
@@ -236,11 +350,42 @@ export function createViewer(canvas, onData, onFailure) {
     }
     renderer.render(scene, camera);
     if (now - lastData > 80 || before !== f.phase) {
+      sound.update(f, space);
       onData(f, local);
       lastData = now;
     }
   }
+  let drag;
+  const trimKeys = new Set();
+  canvas.addEventListener("pointerdown", (e) => {
+    if (
+      f.phase !== "flying" ||
+      f.speed >= 3 ||
+      f.auto ||
+      f.throttle > 0.05 ||
+      drag
+    )
+      return;
+    drag = e;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== drag?.pointerId) return;
+    const dx = e.clientX - drag.clientX,
+      dy = e.clientY - drag.clientY;
+    trimKeys.clear();
+    trimKeys.add("brake");
+    if (Math.abs(dx) > 12) trimKeys.add(dx > 0 ? "right" : "left");
+    if (Math.abs(dy) > 12) trimKeys.add(dy > 0 ? "slower" : "faster");
+  });
+  function stopDrag() {
+    drag = null;
+    trimKeys.clear();
+  }
+  canvas.addEventListener("lostpointercapture", stopDrag);
+  window.addEventListener("blur", stopDrag);
   function idle() {
+    stopDrag();
     cancelAnimationFrame(id);
     previous = 0;
     if (paused || document.hidden || stopped) keys.clear();
@@ -251,6 +396,7 @@ export function createViewer(canvas, onData, onFailure) {
     stopped = true;
     cancelAnimationFrame(id);
     keys.clear();
+    sound.pause(true);
     onFailure();
   }
   canvas.addEventListener("webglcontextlost", lost);
@@ -265,16 +411,23 @@ export function createViewer(canvas, onData, onFailure) {
   return {
     depart,
     keys,
+    land() {
+      stopDrag();
+      land(f);
+      onData(f, site);
+    },
     select(next) {
       f.target = next;
       onData(f, nearest(f));
     },
     pause(value) {
+      sound.pause(value);
       paused = value;
       idle();
     },
     throttle(value) {
-      f.auto = false;
+      stopDrag();
+      f.landing = f.auto = false;
       f.throttle = Math.max(0, Math.min(1, value));
     },
     resetView() {

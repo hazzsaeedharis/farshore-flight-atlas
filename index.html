@@ -23,6 +23,28 @@
       <div class="top-tools">
         <label for="destination">Destination</label>
         <select id="destination" aria-label="Destination"></select>
+        <button
+          id="sound"
+          aria-label="Sound"
+          aria-pressed="true"
+          title="Mute sound (M)"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M11 4 5 9H2v6h3l6 5Z" />
+            <path class="waves" d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
+            <path class="muted" d="m16 9 6 6m0-6-6 6" />
+          </svg>
+        </button>
         <button id="help"><span aria-hidden="true">⌨</span> Controls</button
         ><button id="full"><span aria-hidden="true">⛶</span> Fullscreen</button>
       </div>
@@ -56,6 +78,7 @@
             <button id="launch" class="primary" disabled>
               <span id="action-label">Loading craft</span
               ><span aria-hidden="true">↗</span></button
+            ><button hidden id="land" class="orbit-action">Land here</button
             ><button hidden id="assist" class="orbit-action">Autopilot</button
             ><button
               class="homeview"
@@ -82,7 +105,8 @@
             <span>Speed</span><strong id="speed">0</strong><small>km/h</small>
           </div>
           <div>
-            <span>Altitude</span><strong id="alt">0</strong><small>m</small>
+            <span id="alt-label">Altitude</span><strong id="alt">0</strong
+            ><small>m</small>
           </div>
           <div>
             <span>Target</span><strong id="range">0</strong><small>m</small>
@@ -142,12 +166,30 @@
           <dt>Rudder / autopilot</dt>
           <dd>Q and E / P</dd>
         </div>
+        <div>
+          <dt>Land here / cancel</dt>
+          <dd>L</dd>
+        </div>
+        <div>
+          <dt>Move in a hover</dt>
+          <dd>Space + WASD or drag</dd>
+        </div>
+        <div>
+          <dt>Toggle sound</dt>
+          <dd>M</dd>
+        </div>
       </dl>
       <p>
         Set a destination, take off and climb above 380 m. Follow the arrow,
-        then pitch down as you approach. Brake to a hover within 10 m of the
-        pad, level the wings and hold ↓ to touch down. On touchscreens use B to
-        brake and the slider for speed.
+        then pitch down to approach. In New York, fly straight from the pad into
+        the central avenue. Use B to brake on touchscreens.
+      </p>
+      <p>
+        Brake over a clear spot, level the wings and hold ↓, or choose Land
+        here. The green ring shows your landing spot. Drag while hovering to
+        adjust. Height shows clearance over the surface below. Aim for open
+        streets, flat roofs, water or open ground. Take off again from where you
+        landed.
       </p>
       <p>
         Autopilot can fly the entire route. Steer or change throttle to take

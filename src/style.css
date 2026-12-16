@@ -1059,3 +1059,110 @@ dialog p {
     font-size: 11px;
   }
 }
+
+#sound {
+  display: grid;
+  place-items: center;
+  padding-inline: 9px;
+  color: var(--accent);
+}
+#sound[aria-pressed="false"] {
+  color: #b6c4b8;
+}
+#sound[aria-pressed="true"] .muted,
+#sound[aria-pressed="false"] .waves {
+  display: none;
+}
+#land:disabled {
+  opacity: 0.55;
+}
+.flying .intro .action-row {
+  gap: 6px;
+}
+@media (min-width: 621px) {
+  .flying .intro .action-row {
+    max-width: 224px;
+  }
+}
+@media (max-width: 725px) {
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 390px) {
+  .top-tools button span {
+    display: none;
+  }
+  #sound {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 350px) {
+  .mast {
+    padding-inline: 5px;
+  }
+  .mark {
+    font-size: 19px;
+  }
+  .flying .intro {
+    padding-inline: 5px;
+  }
+  .flying .primary,
+  .flying .orbit-action {
+    padding-inline: 5px;
+  }
+}
+@media (min-width: 621px) {
+  .flying .intro {
+    top: 48%;
+    width: 205px;
+  }
+  .flying .intro h1 {
+    font-size: clamp(28px, 3vw, 54px);
+    margin: 10px 0;
+  }
+  .flying .action-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    margin-top: 14px;
+  }
+  .flying .action-row button {
+    min-height: 37px;
+    font-size: 13px;
+    padding: 8px;
+    justify-content: center;
+  }
+  .flying .action-row #land:not([hidden]) + #assist {
+    grid-column: span 2;
+  }
+  .flying .intro .station {
+    font-size: 14px;
+  }
+}
+@media (min-width: 621px) and (max-width: 850px) {
+  .flying .intro {
+    width: 160px;
+    left: 15px;
+  }
+  .flying .action-row button {
+    font-size: 11px;
+    padding: 5px;
+  }
+}
+@media (max-height: 520px) and (min-width: 530px) {
+  .immersive.flying .intro {
+    top: 47%;
+    width: 174px;
+  }
+  .immersive.flying .intro .action-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .immersive.flying #land:not([hidden]) + #assist {
+    grid-column: span 2;
+  }
+  .immersive.flying .intro h1 {
+    margin: 4px 0;
+  }
+}

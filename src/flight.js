@@ -1,3 +1,4 @@
+import { surfaceAt } from "./terrain.js";
 export const sites = [
   {
     id: "aurelia",
@@ -26,7 +27,7 @@ export const sites = [
     code: "NYC",
     sector: "Sol system",
     description:
-      "Approach Lower Manhattan over the harbor lights and land on the illuminated Hudson platform.",
+      "Fly straight from Hudson Terminal into the avenues. Set down on a rooftop, in the street or on the river.",
     color: "#b5caff",
     light: 0xffc299,
     sky: 0x7d89a8,
@@ -64,7 +65,7 @@ export function nearest(f) {
 }
 export function vacuum(f, local) {
   const t = clamp(
-    Math.max((f.y - 110) / 270, (range(f, local) - 520) / 430),
+    Math.max((f.y - 155) / 225, (range(f, local) - 700) / 360),
     0,
     1,
   );
@@ -84,6 +85,12 @@ export function parked(site = sites[0]) {
     throttle: 0,
     progress: 0,
     auto: false,
+    landing: false,
+    ground: 0,
+    surface: "Pad",
+    blocked: false,
+    trimX: 0,
+    trimZ: 0,
     target: sites[(sites.indexOf(site) + 1) % sites.length],
   };
 }
@@ -91,12 +98,21 @@ export function launch(f) {
   if (f.phase !== "docked") return;
   f.phase = "launching";
   f.progress = 0;
-  f.throttle = 0.4;
+  f.blocked = false;
+  f.origin = f.y;
+  f.throttle = f.surface === "Pad" ? 0.4 : 0;
 }
 export function assist(f) {
   if (f.phase === "touchdown") return;
   if (f.phase === "docked") launch(f);
+  f.landing = false;
   f.auto = !f.auto;
+}
+export function land(f) {
+  if (f.phase !== "flying" || !f.surface) return;
+  f.landing = !f.landing;
+  f.auto = false;
+  f.throttle = 0;
 }
 export function step(f, keys, seconds, barriers = []) {
   if (f.phase === "docked") return;
@@ -105,12 +121,14 @@ export function step(f, keys, seconds, barriers = []) {
   if (f.phase === "touchdown") {
     f.progress = clamp(f.progress + dt / 1.65, 0, 1);
     const remaining = 1 - f.progress * f.progress * (3 - 2 * f.progress);
-    f.x = local.x + f.contact.x * remaining;
-    f.z = local.z + f.contact.z * remaining;
-    f.yaw = f.contact.angle * remaining;
+    if (f.surface === "Pad") {
+      f.x = local.x + f.contact.x * remaining;
+      f.z = local.z + f.contact.z * remaining;
+      f.yaw = f.contact.angle * remaining;
+    }
     if (!remaining) {
       f.phase = "docked";
-      if (f.target === local)
+      if (f.target === local && f.surface === "Pad")
         f.target = sites[(sites.indexOf(local) + 1) % sites.length];
     }
     return;
@@ -118,15 +136,16 @@ export function step(f, keys, seconds, barriers = []) {
   const dist = range(f, f.target);
   const space = vacuum(f, local);
   const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
-  const lift = axis("up", "down"),
+  if (keys.size) f.auto = f.landing = false;
+  const trim = keys.has("brake") && f.phase === "flying" && f.speed < 3;
+  const lift = f.landing && f.speed < 2 ? -1 : axis("up", "down"),
     roll = axis("right", "left"),
     rudder = axis("yawRight", "yawLeft");
-  if (keys.size) f.auto = false;
   f.throttle = clamp(f.throttle + axis("faster", "slower") * dt * 0.55, 0, 1);
   if (keys.has("brake")) f.throttle = 0;
   const maxSpeed = 92 + space * 265;
   let pitch = lift * 0.73,
-    bank = roll * 0.95,
+    bank = trim ? 0 : roll * 0.95,
     turn = rudder * 0.6,
     vertical;
   let speed =
@@ -134,7 +153,7 @@ export function step(f, keys, seconds, barriers = []) {
   if (f.phase === "launching") {
     f.progress = clamp(f.progress + dt / 1.85, 0, 1);
     const t = f.progress;
-    f.y = 14 * t * t * (3 - 2 * t);
+    f.y = f.origin + 14 * t * t * (3 - 2 * t);
     f.climb = (84 * t * (1 - t)) / 1.85;
     pitch = 0;
     speed = 0;
@@ -149,8 +168,22 @@ export function step(f, keys, seconds, barriers = []) {
       Math.min(maxSpeed, dist * 0.78, Math.sqrt(dist * 76)) *
       Math.max(0, Math.cos(error)) ** 3;
     if (dist < 1.6) speed = 0;
+    // Climb out of a street or valley before crossing a nearby wall.
+    const obstacle = local.id === "new-york" ? 130 : 76;
+    const departure = local !== f.target;
+    const approach =
+      local === f.target &&
+      dist > 32 &&
+      (local.id !== "new-york" || f.z < local.z);
+    const altitude =
+      dist < 2
+        ? -1
+        : Math.max(
+            departure || approach ? obstacle : 0,
+            Math.min(520, dist * 0.48),
+          );
+    if ((departure || approach) && f.y < obstacle - 5) speed = 0;
     f.throttle = speed / maxSpeed;
-    const altitude = dist < 2 ? -1 : Math.min(520, dist * 0.48);
     vertical = clamp(
       (altitude - f.y) * 1.3,
       -Math.min(116, 4 + f.y * 0.51),
@@ -173,35 +206,78 @@ export function step(f, keys, seconds, barriers = []) {
     dt,
   );
   if (f.phase === "launching") return;
-  const forward = f.speed * Math.cos(f.pitch) * dt;
-  f.x -= Math.sin(f.yaw) * forward;
-  f.z -= Math.cos(f.yaw) * forward;
+  // In a braked hover, small inputs translate the craft without turning it.
+  const side = trim ? roll : 0;
+  const along = trim ? axis("faster", "slower") : 0;
+  const rate = 9 / Math.max(1, Math.hypot(side, along));
+  f.trimX = damp(f.trimX, side * rate, 11, dt);
+  f.trimZ = damp(f.trimZ, along * rate, 11, dt);
+  const forward = (f.speed * Math.cos(f.pitch) + f.trimZ) * dt;
+  const lateral = f.trimX * dt;
+  const x = f.x - local.x,
+    z = f.z - local.z;
+  const dx = -Math.sin(f.yaw) * forward + Math.cos(f.yaw) * lateral;
+  const dz = -Math.cos(f.yaw) * forward - Math.sin(f.yaw) * lateral;
+  if (
+    Math.abs(forward) + Math.abs(lateral) > 0.0001 ||
+    lift > 0 ||
+    roll ||
+    rudder ||
+    f.landing
+  )
+    f.blocked = false;
+  // A low pass can slide along a wall, but cannot go through it or pop onto a roof.
+  const test = (u, v) => surfaceAt(local, u, v, barriers);
+  const limit = Math.max(f.ground, f.y - 0.1);
+  if (test(x + dx, z).top <= limit) f.x += dx;
+  else f.blocked = true;
+  if (test(f.x - local.x, z + dz).top <= limit) f.z += dz;
+  else f.blocked = true;
+  if (f.blocked) {
+    f.speed = 0;
+    f.throttle = 0;
+    f.trimX = f.trimZ = 0;
+  }
   if (vertical === undefined) {
     const hover = 1 - clamp(f.speed / 25, 0, 1);
-    vertical = f.speed * Math.sin(f.pitch) + lift * hover * 6;
+    const descent = f.landing ? clamp((f.y - f.ground) * 0.85, 5, 23) : 6;
+    vertical = f.speed * Math.sin(f.pitch) + lift * hover * descent;
   }
   f.climb = damp(f.climb, vertical, 5, dt);
   f.y += f.climb * dt;
   const pad = range(f, local);
-  // A low-speed descent over the deck is the only way to dock.
-  const final = pad <= 10 && f.speed < 9 && Math.abs(f.bank) < 0.23;
-  // Follow the curvature away from each local flight area.
-  let floor = final ? 0 : Math.max(4, Math.min(380, (pad - 410) * 0.7));
-  if (f.y < 140 && pad < 800) {
-    for (const b of barriers) {
-      const d = Math.hypot(f.x - local.x - b.x, f.z - local.z - b.z);
-      floor = Math.max(floor, (b.top + 9) * clamp((b.r + 36 - d) / 27, 0, 1));
-    }
-  }
-  if (final && f.y <= 0.28 && f.climb <= 0 && f.climb >= -8) {
+  const ground = test(f.x - local.x, f.z - local.z);
+  f.ground = ground.top;
+  f.surface = pad <= 700 ? ground.kind : null;
+  if (!f.surface || space > 0) f.landing = false;
+  const final =
+    f.surface &&
+    f.speed < 9 &&
+    Math.abs(f.bank) < 0.23 &&
+    (f.auto ? f.surface === "Pad" : lift < 0);
+  // Keep the wings clear in a bank and lift out beyond the edge of local scenery.
+  const floor = Math.max(
+    ground.top +
+      (final
+        ? 0
+        : Math.max(
+            1.5,
+            9 * Math.abs(Math.sin(f.bank)),
+            6 * Math.abs(Math.sin(f.pitch)),
+          )),
+    Math.min(380, (pad - 700) * 1.12 - local.height),
+  );
+  if (final && f.y <= ground.top + 0.28 && f.climb <= 0 && f.climb >= -8) {
     f.contact = {
       x: f.x - local.x,
       z: f.z - local.z,
       angle: Math.atan2(Math.sin(f.yaw), Math.cos(f.yaw)),
     };
     f.phase = "touchdown";
-    f.progress = f.y = f.speed = f.pitch = f.bank = f.climb = f.throttle = 0;
-    f.auto = false;
+    f.y = ground.top;
+    f.progress = f.speed = f.pitch = f.bank = f.climb = f.throttle = 0;
+    f.trimX = f.trimZ = 0;
+    f.landing = f.auto = false;
     return;
   }
   f.y = clamp(f.y, floor, 1800);

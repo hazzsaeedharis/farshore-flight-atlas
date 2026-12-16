@@ -1,4 +1,5 @@
 import * as T from "three";
+import { buildCity } from "./city.js";
 import { batch } from "./ship.js";
 
 const assets = import.meta.env.BASE_URL + "assets/";
@@ -28,7 +29,7 @@ function sky(site) {
     fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; uniform float shore,space; varying vec3 dir;
     void main(){vec3 d=normalize(dir);float lon=atan(d.x,d.z);float u=.5+(lon+.66)/3.14159265;
     float v=shore+asin(d.y)/.66;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
-    c=mix(c,zenith*.5,1.-smoothstep(-.19,.04,v));
+    c=mix(c,zenith*.28,1.-smoothstep(-.03,.15,v));
     c=mix(c,zenith,smoothstep(.87,1.6,v));
     c=mix(c,zenith*.72,space*.72);
     c*=1.-space*.66*smoothstep(-.25,.25,d.y);
@@ -203,7 +204,7 @@ export function world(site) {
       c*=.42+noise(p.xz*.067)+noise(p.xz*1.7)*.4;
     }
     c=mix(c,fogTint,.42*smoothstep(150.,920.,dist));
-    gl_FragColor=vec4(c,(1.-smoothstep(540.,1080.,dist))*(1.-smoothstep(.04,.44,space)));
+    gl_FragColor=vec4(c,(1.-smoothstep(610.,1080.,dist))*(1.-smoothstep(.04,.44,space)));
     #include <colorspace_fragment>
     }`,
     }),
@@ -364,50 +365,9 @@ export function world(site) {
     basalt = mat(0x493d43);
   basalt.map = materialMap("basalt");
   basalt.color.set(0xbb9f9b);
-  let facade;
+  let releaseCity;
   if (site.id === "new-york") {
-    const c = document.createElement("canvas");
-    c.width = 128;
-    c.height = 256;
-    const g = c.getContext("2d");
-    g.fillStyle = "#141c29";
-    g.fillRect(0, 0, 128, 256);
-    for (let y = 0; y < 256; y += 10)
-      for (let x = 0; x < 128; x += 9) {
-        g.fillStyle =
-          rand() < 0.36
-            ? ["#ffc071", "#c88e54", "#8094ad"][Math.floor(rand() * 3)]
-            : "#223045";
-        g.fillRect(x + 2, y + 2, 5, 5);
-      }
-    const map = new T.CanvasTexture(c);
-    map.colorSpace = T.SRGBColorSpace;
-    map.anisotropy = 4;
-    facade = new T.MeshStandardMaterial({
-      map,
-      emissiveMap: map,
-      emissive: 0xffffff,
-      emissiveIntensity: 0.6,
-      roughness: 0.65,
-      metalness: 0.18,
-    });
-  }
-  if (facade) {
-    // Keep an open shipping channel between the waterfronts.
-    for (const side of [-1, 1]) {
-      box(side * 326, -site.height, 0, 332, 4, 940, black);
-      for (let row = 0; row < 6; row++) {
-        for (let block = -12; block <= 12; block++) {
-          const x = side * (182 + row * 39 + rand() * 5);
-          const z = block * 36 + rand() * 4;
-          const w = 15 + rand() * 15;
-          const h = 12 + rand() ** 2 * (32 + row * 18);
-          box(x, -site.height + h / 2, z, w, h, w * 0.85, facade);
-          box(x, -site.height + h + 1, z, w * 0.55, 2, w * 0.55, black);
-          barriers.push({ x, z, r: w * 0.72, top: h - site.height });
-        }
-      }
-    }
+    releaseCity = buildCity(box, rand, barriers, black, steel, light);
   } else
     for (let i = 0; i < 65; i++) {
       const a = rand() * Math.PI * 2,
@@ -449,7 +409,12 @@ export function world(site) {
       if (Math.abs(x) < r + 18) continue;
       grid(g, rockColor, x, -site.height, z);
       cyl(x, -site.height + h - 0.15, z, r * 0.45, r * 0.5, 0.8, rockColor, 9);
-      barriers.push({ x, z, r, top: h - site.height });
+      barriers.push({
+        x,
+        z,
+        r,
+        top: h - site.height + (site.id === "aurelia" ? 11 : 0.25),
+      });
       if (site.id === "aurelia") {
         cyl(x, -site.height + h + 0.19, z, r * 0.62, r * 0.64, 0.7, tree, 8);
         for (let j = 0; j < 3; j++) {
@@ -468,9 +433,10 @@ export function world(site) {
       }
     }
   for (let i = -10; i <= 10; i++) {
-    if (!i) continue;
+    if (!i || (site.id === "new-york" && i < -2)) continue;
     const z = Math.sign(i) * 18 + i * 11;
-    for (const x of [-8, 8]) {
+    for (const x of [-14, 14]) {
+      barriers.push({ x, z, w: 1, d: 1, top: 2.11 - site.height });
       cyl(x, -site.height + 0.9, z, 0.32, 0.58, 1.8, steel, 8);
       cyl(
         x,
@@ -527,7 +493,7 @@ export function world(site) {
       mats.forEach((m) => m.dispose());
       glowMat.dispose();
       topMap.dispose();
-      facade?.map.dispose();
+      releaseCity?.();
     },
   };
 }

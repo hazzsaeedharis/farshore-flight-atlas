@@ -1,6 +1,8 @@
 import "./style.css";
+import { flightAudio } from "./audio.js";
 import { sites, bearing, range } from "./flight.js";
 const $ = (id) => document.getElementById(id);
+const sound = flightAudio($("sound"));
 const guide = $("guide"),
   destination = $("destination"),
   canvas = $("view");
@@ -36,20 +38,30 @@ const cards = sites.map((site) => {
   return button;
 });
 function choose(site) {
-  if (available) viewer.select(site);
-  else present(site, site);
+  if (available) {
+    viewer.select(site);
+    canvas.focus({ preventScroll: true });
+  } else present(site, site);
 }
 destination.onchange = () => {
   choose(sites[destination.selectedIndex]);
-  if (phase !== "docked") canvas.focus({ preventScroll: true });
 };
 function present(site, target) {
   currentSite = site;
   destination.value = target.id;
   const docked = phase === "docked";
-  const display = docked || phase === "touchdown" ? site : target;
+  const nearGround =
+    docked ||
+    phase === "touchdown" ||
+    phase === "flying" ||
+    phase === "launching";
+  const display = nearGround ? site : target;
   $("name").textContent = display.name;
-  $("kind").textContent = docked ? site.type : "Destination";
+  $("kind").textContent = docked
+    ? site.type
+    : nearGround
+      ? "Local flight"
+      : "Destination";
   $("port").textContent = display.port;
   $("description").textContent =
     site.description +
@@ -67,19 +79,39 @@ function present(site, target) {
 function telemetry(f, local) {
   const docked = f.phase === "docked",
     settling = f.phase === "touchdown";
+  const away = f.surface !== "Pad";
   const state = {
-    docked: "Docked",
+    docked: away ? "Landed" : "Docked",
     launching: "Lifting off",
-    flying: "In flight",
+    flying: f.landing ? "Landing" : "In flight",
     atmosphere: f.climb < 0 ? "Reentry" : "Ascent",
     space: "Spaceflight",
     touchdown: "Touchdown",
   }[f.phase];
-  const signature = [state, f.auto, local.code, f.target.code].join();
+  const signature = [
+    state,
+    f.auto,
+    local.code,
+    f.target.code,
+    f.surface,
+  ].join();
   if (signature !== lastState) {
     lastState = signature;
     phase = f.phase;
     present(local, f.target);
+    if ((docked || settling) && away) {
+      $("port").textContent = f.surface;
+      $("description").textContent =
+        "Take off into a hover here, or use autopilot to fly to " +
+        f.target.port +
+        ".";
+    }
+    if (f.phase === "flying" && !f.auto)
+      $("port").textContent = f.surface || "No landing clearance";
+    $("land").hidden = f.phase !== "flying" || f.auto;
+    $("land").disabled = !f.surface;
+    $("land").textContent = f.landing ? "Cancel" : "Land here";
+    $("land").setAttribute("aria-pressed", String(f.landing));
     document.body.classList.toggle("flying", !docked);
     $("launch").disabled = settling;
     $("state").textContent = state;
@@ -97,19 +129,25 @@ function telemetry(f, local) {
     $("touch").hidden = docked || settling;
     $("hint").textContent = docked
       ? "Drag to orbit · Scroll to zoom"
-      : "Arrows to steer · W / S throttle · Space to brake";
+      : "Arrows to steer · W / S throttle · Space to brake · L to land";
     $("announce").textContent =
       state +
       " · " +
-      local.port +
+      (docked && away ? f.surface : local.port) +
       " · Destination " +
       f.target.name +
       (f.auto ? " · Autopilot" : "");
   }
   const distance = range(f, f.target);
   const angle = Math.round((-bearing(f, f.target) * 180) / Math.PI);
-  $("speed").textContent = Math.round(f.speed * 3.6);
-  $("alt").textContent = Math.round(f.y);
+  $("speed").textContent = Math.round(
+    Math.hypot(f.speed + f.trimZ, f.trimX) * 3.6,
+  );
+  const low =
+    f.phase === "flying" || f.phase === "launching" || settling || docked;
+  const clearance = Math.max(0, f.y - f.ground);
+  $("alt-label").textContent = low ? "Height" : "Altitude";
+  $("alt").textContent = Math.round(low ? clearance : f.y);
   $("climb").textContent = Math.round(f.climb);
   $("range").textContent = Math.round(distance);
   $("throttle").value = Math.round(f.throttle * 100);
@@ -121,34 +159,57 @@ function telemetry(f, local) {
       : Math.abs(angle) < 4
         ? "On course"
         : Math.abs(angle) + "° " + (angle > 0 ? "R" : "L");
+  const landingCue = f.landing
+    ? (f.speed > 2 ? "Braking" : "Landing") + " · " + f.surface
+    : !f.surface
+      ? "Move clear to land"
+      : f.speed < 9
+        ? f.surface + " · Hold ↓ to land"
+        : f.surface + " · Brake to hover";
+  if (low && !docked && !settling) {
+    $("hint").textContent =
+      f.speed < 3 && !f.auto && !f.landing
+        ? "Hold Space + WASD or drag to move · L to land"
+        : "Arrows to steer · W / S throttle · Space to brake · L to land";
+  }
   $("cue").textContent = f.auto
     ? "Autopilot · Steer to take over"
-    : distance < 10
-      ? f.speed >= 9
-        ? "Brake to hover"
-        : Math.abs(f.bank) > 0.23
-          ? "Level wings"
-          : "Hold ↓ to land"
-      : Math.abs(angle) > 14
-        ? "Turn " + (angle > 0 ? "right" : "left") + " toward the pad"
-        : distance < f.speed / 3.5 + 4
-          ? "Brake to hover"
-          : distance < 140 && f.speed > 42
-            ? "Reduce throttle · S"
-            : distance < 1200 && f.y > distance * 0.35
-              ? "Pitch down ↓ to approach"
-              : f.throttle < 0.05
-                ? "Throttle up to move"
-                : distance > 1700 && f.y < 380
-                  ? "Climb ↑ to 380 m for space"
-                  : "Follow the arrow";
+    : f.blocked
+      ? "Obstacle · Turn or climb ↑"
+      : f.phase === "flying" &&
+          (f.landing ||
+            f.speed < 9 ||
+            (local.id === "new-york" && f.z < local.z - 45) ||
+            distance < 10)
+        ? landingCue
+        : Math.abs(angle) > 14
+          ? "Turn " + (angle > 0 ? "right" : "left") + " toward the pad"
+          : distance < f.speed / 3.5 + 4
+            ? "Brake to hover"
+            : distance < 140 && f.speed > 42
+              ? "Reduce throttle · S"
+              : distance < 1200 && f.y > distance * 0.35
+                ? "Pitch down ↓ to approach"
+                : f.throttle < 0.05
+                  ? "Throttle up to move"
+                  : distance > 1700 && f.y < 380
+                    ? "Climb ↑ to 380 m for space"
+                    : "Follow the arrow";
 }
 function failure() {
   available = false;
   canvas.hidden = true;
   phase = "docked";
   document.body.classList.remove("flying");
-  for (const id of ["camera", "assist", "hud", "touch", "course"])
+  for (const id of [
+    "camera",
+    "assist",
+    "hud",
+    "touch",
+    "course",
+    "land",
+    "sound",
+  ])
     $(id).hidden = true;
   $("launch").disabled = true;
   $("action-label").textContent = $("state").textContent = "Scenic view";
@@ -160,7 +221,7 @@ function failure() {
 present(currentSite, sites[1]);
 try {
   const { createViewer } = await import("./viewer.js");
-  viewer = createViewer(canvas, telemetry, failure);
+  viewer = createViewer(canvas, telemetry, failure, sound);
   available = true;
 } catch (e) {
   console.error(e);
@@ -168,12 +229,21 @@ try {
 }
 function fly(auto) {
   if (!available) return;
+  sound.start();
   if (auto || phase === "docked") viewer.depart(auto);
   else viewer.throttle(0);
   canvas.focus({ preventScroll: true });
 }
 $("launch").onclick = () => fly(false);
 $("assist").onclick = () => fly(true);
+$("sound").onclick = () => {
+  sound.toggle();
+  canvas.focus({ preventScroll: true });
+};
+$("land").onclick = () => {
+  viewer?.land();
+  canvas.focus({ preventScroll: true });
+};
 $("camera").onclick = () => viewer?.resetView();
 $("throttle").oninput = (e) => viewer?.throttle(+e.target.value / 100);
 $("throttle").onpointerup = () => canvas.focus({ preventScroll: true });
@@ -233,6 +303,10 @@ window.addEventListener("keydown", (e) => {
     (e.code === "Space" && e.target instanceof HTMLButtonElement)
   )
     return;
+  if (e.code === "KeyM" || (e.code === "KeyL" && !$("land").hidden)) {
+    if (!e.repeat) $(e.code === "KeyM" ? "sound" : "land").click();
+    return;
+  }
   if (e.code === "KeyP" || (e.code === "Space" && phase === "docked")) {
     e.preventDefault();
     if (!e.repeat) fly(e.code === "KeyP");

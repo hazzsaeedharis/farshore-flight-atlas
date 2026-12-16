@@ -22,6 +22,23 @@ try {
       deviceScaleFactor: 1,
     });
     const errors = [];
+    // Sample the game output immediately before the speakers, even in headless mode.
+    if (width === 1440)
+      await p.addInitScript(() => {
+        const connect = AudioNode.prototype.connect;
+        AudioNode.prototype.connect = function (target, ...args) {
+          if (target === this.context.destination) {
+            const meter = this.context.createAnalyser();
+            connect.call(this, meter);
+            const samples = new Float32Array(meter.fftSize);
+            window.outputLevel = () => {
+              meter.getFloatTimeDomainData(samples);
+              return Math.max(...samples.map(Math.abs));
+            };
+          }
+          return connect.call(this, target, ...args);
+        };
+      });
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("response", (r) => {
       if (r.status() >= 400) errors.push(r.status() + " " + r.url());
@@ -41,6 +58,9 @@ try {
     try {
       await p.goto(url);
       await button("Take off").waitFor();
+      const sound = button("Sound");
+      assert.equal(await sound.getAttribute("aria-pressed"), "true");
+      assert.ok(await sound.isEnabled());
       await button("Set course for Vesper").click();
       assert.equal(await dest.inputValue(), "vesper");
       assert.equal(await text("name"), "Aurelia");
@@ -54,13 +74,22 @@ try {
       if (width === 1440) {
         await dest.selectOption("new-york");
         await button("Autopilot").click();
+        await p.waitForFunction(() => window.outputLevel?.() > 0.005);
+        await p.keyboard.press("m");
+        await p.waitForFunction(() => window.outputLevel() < 0.0001);
+        assert.equal(await sound.getAttribute("aria-pressed"), "false");
+        await sound.click();
+        await p.waitForFunction(() => window.outputLevel() > 0.005);
         await state("Ascent");
         await state("Spaceflight");
         await button("Controls").click();
         const before = await text("range");
         await p.waitForTimeout(330);
         assert.equal(await text("range"), before);
+        await p.waitForFunction(() => window.outputLevel() < 0.0001);
+        console.log("PASS flight audio, mute, unmute and pause");
         await button("Close controls").click();
+        await p.waitForFunction(() => window.outputLevel() > 0.005);
         await p.keyboard.down("ArrowRight");
         await button("Autopilot").waitFor();
         await p.keyboard.up("ArrowRight");
@@ -77,6 +106,67 @@ try {
         console.log(
           "PASS manual takeover, in-space reroute, reentry and touchdown",
         );
+        await dest.selectOption("new-york");
+        await button("Autopilot").click();
+        await state("Spaceflight");
+        await state("Docked");
+        assert.equal(await text("port"), "Hudson Terminal");
+        await dest.selectOption("new-york");
+        await button("Take off").click();
+        await state("In flight");
+        await p.waitForFunction(() =>
+          document.querySelector("#cue").textContent.startsWith("Street"),
+        );
+        await p.waitForFunction(
+          () => +document.querySelector("#range").textContent > 68,
+        );
+        await button("Brake").click();
+        await p.waitForFunction(
+          () => +document.getElementById("speed").textContent < 2,
+        );
+        assert.equal(await text("alt"), "29");
+        await p.keyboard.press("l");
+        await state("Landing");
+        await button("Cancel").click();
+        await state("In flight");
+        await button("Land here").click();
+        await state("Landed");
+        assert.equal(await text("port"), "Street");
+        const spot = await text("range");
+        await button("Take off").click();
+        await state("In flight");
+        assert.equal(await text("range"), spot);
+        assert.equal(await text("alt"), "14");
+        console.log(
+          "PASS New York avenue, landing cancellation, street landing and relaunch",
+        );
+        assert.ok(
+          +spot > 69 && +spot < 97,
+          "Unexpected street position " + spot,
+        );
+        await p.keyboard.down("ArrowUp");
+        await p.waitForFunction(
+          () => +document.getElementById("alt").textContent > 92,
+        );
+        await p.keyboard.up("ArrowUp");
+        await p.mouse.move(724, 480);
+        await p.mouse.down();
+        await p.mouse.move(833, 480);
+        await p.waitForFunction(
+          () => document.querySelector("#port").textContent === "Rooftop",
+        );
+        await p.waitForTimeout(740);
+        await p.mouse.up();
+        await button("Land here").click();
+        await state("Landed");
+        assert.equal(await text("port"), "Rooftop");
+        assert.equal(await text("alt"), "0");
+        await button("Take off").click();
+        await state("In flight");
+        assert.equal(await text("alt"), "14");
+        console.log(
+          "PASS street climb, hover drag, rooftop landing and relaunch",
+        );
       } else if (touch) {
         await dest.selectOption("aurelia");
         await button("Take off").click();
@@ -91,6 +181,14 @@ try {
           await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
           await p.mouse.down();
         };
+        for (const id of ["launch", "land", "assist"]) {
+          const rect = await p.locator("#" + id).boundingBox();
+          assert.ok(
+            rect.x >= 0 &&
+              rect.x + rect.width <= width &&
+              rect.y + rect.height <= height,
+          );
+        }
         await hold("Climb");
         await p.waitForFunction(
           () => +document.getElementById("alt").textContent > 16,
