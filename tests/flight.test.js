@@ -13,9 +13,13 @@ import {
   range,
   nearest,
   bearing,
+  planetAhead,
   vacuum,
 } from "../src/flight.js";
 import {
+  bridgePoint,
+  bridgeAngle,
+  girderY,
   cameraFraction,
   cityMap,
   district,
@@ -438,4 +442,153 @@ test("the atmospheric climb survives manual takeover, but turning back allows a 
   advance(f, 8, "down");
   assert.equal(f.phase, "flying");
   assert.equal(f.local, ny);
+});
+
+test("turning left, hovering at 607 m and flying forward reaches Vesper without a menu", () => {
+  const f = flyover();
+  function hold(frames, ...commands) {
+    for (let i = 0; i < frames; i++)
+      step(f, new Set(commands), 1 / 20, f.local === ny ? city : []);
+  }
+  hold(60, "brake");
+  hold(80, "left");
+  hold(60);
+  hold(202, "up");
+  hold(60);
+  assert.equal(Math.round(f.y), 607);
+  assert.equal(Math.round(f.speed), 0);
+  assert.equal(f.local, ny);
+  assert.ok(!f.transit);
+  assert.equal(planetAhead(f), sites[2]);
+  hold(80, "faster");
+  assert.equal(f.phase, "space");
+  hold(290, "faster");
+  assert.equal(f.local, sites[2]);
+  assert.equal(f.phase, "flying");
+  assert.equal(f.auto, false);
+  hold(60);
+  hold(320, "down");
+  assert.equal(f.local, sites[2]);
+  assert.equal(f.phase, "docked");
+});
+
+test("holding thrust through a left turn from Aurelia toward Vesper changes course", () => {
+  const f = { ...parked(ny), phase: "atmosphere", y: 607, yaw: Math.PI };
+  advance(f, 0.5, "faster");
+  assert.equal(f.target, sites[0]);
+  advance(f, 1.45, "faster", "left");
+  advance(f, 1.5, "faster");
+  assert.ok(Math.abs(bearing(f, sites[2])) < 0.05);
+  assert.equal(f.target, sites[2]);
+  assert.ok(f.transit);
+  advance(f, 17, "faster");
+  assert.equal(f.local, sites[2]);
+  assert.equal(f.phase, "flying");
+});
+
+test("the atmospheric cue only offers planets on an intercept course", () => {
+  for (const local of sites)
+    for (const target of sites) {
+      if (local === target) continue;
+      const f = { ...parked(local), phase: "atmosphere", y: 607 };
+      f.yaw = bearing(f, target) + (22 * Math.PI) / 180;
+      assert.equal(planetAhead(f), undefined);
+      f.yaw -= (2 * Math.PI) / 180;
+      assert.equal(planetAhead(f), target);
+      advance(f, 25, "faster");
+      assert.equal(f.local, target);
+      assert.equal(f.phase, "flying");
+    }
+});
+
+test("a manual approach replaces a stale city waypoint, even during an early dive", () => {
+  for (const fps of [13, 60]) {
+    const f = {
+      ...parked(ny),
+      phase: "atmosphere",
+      x: 1600,
+      y: 607,
+      z: -3350,
+      target: ny,
+    };
+    f.yaw = bearing(f, sites[2]);
+    for (let i = 0; i < fps * 30 && f.phase !== "flying"; i++)
+      step(f, new Set(["faster", "down"]), 1 / fps, f.local === ny ? city : []);
+    assert.equal(f.local, sites[2]);
+    assert.equal(f.target, sites[2]);
+    assert.equal(f.phase, "flying");
+  }
+});
+
+function riverFlight(u, v, y = -4) {
+  const [x, z] = bridgePoint(u, v);
+  return {
+    ...parked(ny),
+    phase: "flying",
+    x,
+    y,
+    z: ny.z + z,
+    ground: -ny.height,
+    surface: "Water",
+    yaw: bridgeAngle + (v < 0 ? Math.PI : 0),
+  };
+}
+
+test("the Brooklyn Bridge viewpoint lines up a low pass and clears on the far side", () => {
+  const f = flyover();
+  travel(f, ny, sights[1]);
+  advance(f, 60);
+  assert.ok(f.arrived);
+  assert.equal(f.surface, "Water");
+  let under = false;
+  for (let i = 0; i < 8 * 60; i++) {
+    step(f, new Set(["faster"]), 1 / 60, city);
+    assert.ok(!f.blocked);
+    assert.ok(Math.abs(f.y + 4) < 1);
+    under ||= f.underBridge;
+  }
+  assert.ok(under && !f.underBridge && f.x < 5255);
+});
+
+test("the span admits low flight in both directions but blocks the piers, girders and cables", () => {
+  for (const direction of [1, -1]) {
+    for (const [u, y, clear] of [
+      [0, -4, true],
+      [160, 9, true],
+      [243, -4, false],
+      [0, 21, false],
+      [50, 29, false],
+    ]) {
+      const f = riverFlight(u, 80 * direction, y);
+      let under = false;
+      for (let i = 0; i < 28; i++) {
+        step(f, new Set(["boost"]), 0.08, city);
+        under ||= f.underBridge;
+      }
+      assert.equal(under, clear);
+      assert.equal(f.blocked, !clear);
+      assert.equal(f.y, y);
+    }
+  }
+  const [x, z] = bridgePoint(0, 0);
+  assert.equal(cameraFraction(x, 0, z, 32, 6, 9, city), 1);
+  assert.ok(cameraFraction(x, 0, z, 0, 45, 0, city) < 0.5);
+});
+
+test("hover, climb, water landing, takeoff and guided departure under the bridge", () => {
+  const f = riverFlight(0, 0);
+  advance(f, 3, "up");
+  assert.ok(f.underBridge && f.y < girderY && f.climb === 0);
+  assert.equal(f.surface, "Water");
+  land(f);
+  advance(f, 10);
+  assert.equal(f.phase, "docked");
+  assert.equal(f.y, -ny.height);
+  launch(f);
+  advance(f, 3);
+  assert.ok(f.underBridge && f.y < girderY);
+  travel(f, sites[2]);
+  advance(f, 60);
+  assert.equal(f.phase, "docked");
+  assert.equal(f.local, sites[2]);
 });

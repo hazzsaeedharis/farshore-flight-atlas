@@ -1,4 +1,4 @@
-import { surfaceAt } from "./terrain.js";
+import { surfaceAt, bridgePoint, bridgeAngle, bridgePass } from "./terrain.js";
 export const sites = [
   {
     id: "aurelia",
@@ -41,6 +41,7 @@ export const sites = [
   },
 ];
 
+const [approachX, approachZ] = bridgePoint(212, 380);
 // Viewpoints use the same local coordinates as the New York terrain.
 export const sights = [
   {
@@ -53,11 +54,10 @@ export const sights = [
   },
   {
     name: "Brooklyn Bridge",
-    x: 5600,
-    z: -3710,
-    y: 85,
-    yaw: 2.06,
-    portraitYaw: 2.37,
+    x: approachX,
+    z: approachZ,
+    y: -4,
+    yaw: bridgeAngle + Math.atan2(187, 380),
   },
   { name: "Central Park", x: -2740, z: -1402, y: 84, yaw: -1.17 },
 ];
@@ -69,9 +69,23 @@ export const bearing = (f, site) => {
   const angle = Math.atan2(f.x - site.x, f.z - site.z) - f.yaw;
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 };
+export function planetAhead(f) {
+  let best = Math.PI / 8,
+    ahead;
+  for (const site of sites) {
+    if (site === f.local) continue;
+    const angle = Math.abs(bearing(f, site));
+    // A globe near the nose can still be too far off the flight path.
+    if (angle < best && Math.sin(angle) * range(f, site) < approachRadius) {
+      best = angle;
+      ahead = site;
+    }
+  }
+  return ahead;
+}
 export function nearest(f) {
   // Overlapping surface maps can only exchange ships in space.
-  if (f.y < 850 || f.transit) return f.local;
+  if (f.y < 850 || f.transit || f.entering) return f.local;
   return sites.reduce((a, b) => (range(f, a) < range(f, b) ? a : b));
 }
 export function vacuum(f) {
@@ -101,6 +115,8 @@ export function parked(site = sites[0]) {
     trimX: 0,
     trimZ: 0,
     transit: false,
+    entering: false,
+    underBridge: false,
     viewpoint: null,
     arrived: null,
     target: sites[(sites.indexOf(site) + 1) % sites.length],
@@ -149,7 +165,10 @@ export function assist(f) {
   if (f.phase === "docked") launch(f);
   f.landing = false;
   f.auto = !f.auto;
-  if (f.auto) f.transit = f.local !== f.target || f.phase === "space";
+  if (f.auto) {
+    f.transit = f.local !== f.target || f.phase === "space";
+    f.entering = false;
+  }
 }
 export function land(f) {
   if (f.phase !== "flying" || !f.surface) return;
@@ -201,6 +220,7 @@ export function step(f, keys, seconds, barriers = []) {
     vertical;
   let speed =
     (keys.has("boost") && !keys.has("brake") ? 1 : f.throttle) * maxSpeed;
+  const passage = local === sites[1] && bridgePass(f.x, f.z - local.z, f.y);
   if (f.phase === "launching") {
     f.progress = clamp(f.progress + dt / 1.85, 0, 1);
     const t = f.progress;
@@ -216,6 +236,19 @@ export function step(f, keys, seconds, barriers = []) {
     f.throttle = speed / maxSpeed;
     const altitude = 1 + 22 * square + Math.max(0, 220 - east) * 0.17;
     vertical = clamp((altitude - f.y) * 2, -16, 11);
+  } else if (f.auto && passage && Math.abs(passage.v) < 50) {
+    // Exit over the river before climbing to a waypoint or another planet.
+    const side =
+      Math.abs(passage.v) > 5
+        ? Math.sign(passage.v)
+        : Math.cos(f.yaw - bridgeAngle) > 0
+          ? -1
+          : 1;
+    const angle = bridgeAngle + (side === 1 ? Math.PI : 0) - f.yaw;
+    turn = -clamp(Math.atan2(Math.sin(angle), Math.cos(angle)) * 3, -1.3, 1.3);
+    vertical = clamp((-4 - f.y) * 2, -12, 12);
+    speed = 38 * Math.max(0, Math.cos(angle)) ** 4;
+    f.throttle = speed / maxSpeed;
   } else if (f.auto && view) {
     // Clear the skyline first, then descend vertically at the chosen vantage point.
     const close = dist < 2;
@@ -324,7 +357,7 @@ export function step(f, keys, seconds, barriers = []) {
   )
     f.blocked = false;
   // A low pass can slide along a wall, but cannot go through it or pop onto a roof.
-  const test = (u, v) => surfaceAt(local, u, v, barriers);
+  const test = (u, v) => surfaceAt(local, u, v, barriers, f.y);
   const limit = Math.max(f.ground, f.y - 0.1);
   if (test(x + dx, z).top <= limit) f.x += dx;
   else f.blocked = true;
@@ -335,10 +368,19 @@ export function step(f, keys, seconds, barriers = []) {
     f.throttle = 0;
     f.trimX = f.trimZ = 0;
   }
-  // Finish the atmospheric climb if the pilot takes over with the globe already in view.
-  if (!f.auto && f.transit && f.phase === "atmosphere") {
-    if (Math.abs(bearing(f, f.target)) > Math.PI / 2) f.transit = false;
-    else vertical = 105;
+  // Manual flight can aim at any visible globe, including below full orbit.
+  if (!f.auto && space > 0) {
+    if (f.transit && Math.abs(bearing(f, f.target)) > Math.PI / 2)
+      f.transit = false;
+    const ahead = !f.entering && speed > 0 && planetAhead(f);
+    if (ahead) {
+      f.target = ahead;
+      f.transit = true;
+    }
+    if (f.transit && space < 1) vertical = 105;
+    // Keep forward thrust on a shallow approach. Pulling up overrides it.
+    if (f.entering && !lift)
+      vertical = -Math.min(96, Math.max(28, f.speed * 0.43));
   }
   if (vertical === undefined) {
     const hover = 1 - clamp(f.speed / 25, 0, 1);
@@ -349,8 +391,13 @@ export function step(f, keys, seconds, barriers = []) {
     vertical = f.speed * Math.sin(f.pitch) + lift * hover * descent;
   }
   f.climb = damp(f.climb, vertical, f.auto && f.y > 55 ? 3.1 : 5, dt);
-  f.y += f.climb * dt;
   const ground = test(f.x - local.x, f.z - local.z);
+  f.underBridge = ground.ceiling !== undefined;
+  f.y += f.climb * dt;
+  if (f.underBridge && f.y > ground.ceiling) {
+    f.y = ground.ceiling;
+    f.climb = Math.min(0, f.climb);
+  }
   f.ground = ground.top;
   f.surface = ground.kind;
   if (!f.surface || space > 0) f.landing = false;
@@ -386,21 +433,12 @@ export function step(f, keys, seconds, barriers = []) {
   const minimum = f.transit && space === 1 ? 850 : floor;
   f.y = clamp(f.y, minimum, 1800);
   if (f.y === minimum || f.y === 1800) f.climb = 0;
-  if (space === 1 || f.y >= 850) {
-    const heading = Math.abs(bearing(f, f.target));
-    if (
-      !f.auto &&
-      f.local !== f.target &&
-      f.speed > 25 &&
-      heading < Math.PI / 6
-    )
-      f.transit = true;
-    if (
-      range(f, f.target) <= approachRadius ||
-      (!f.auto && heading > Math.PI / 2)
-    )
-      f.transit = false;
+  if (f.y >= 850 && f.transit && range(f, f.target) <= approachRadius) {
+    f.transit = false;
+    f.entering = true;
+    f.local = f.target;
   }
+  if (f.y <= 570 || (lift > 0 && !f.auto && f.y > 960)) f.entering = false;
   f.local = nearest(f);
   const air = vacuum(f);
   f.phase = air === 1 ? "space" : air > 0 ? "atmosphere" : "flying";

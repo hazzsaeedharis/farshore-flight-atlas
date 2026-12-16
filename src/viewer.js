@@ -5,7 +5,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { spacecraft } from "./ship.js";
 import { world, sharedGlow } from "./world.js";
 import { loadCity } from "./city.js";
-import { cameraFraction, district } from "./terrain.js";
+import { cameraFraction, district, bridgePass, girderY } from "./terrain.js";
 import { orbitalSky } from "./orbit.js";
 import {
   parked,
@@ -124,6 +124,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     paused = false,
     heading = 0,
     overhead = 0,
+    low = 0,
     cameraPitch = 0,
     aimOffset = 0,
     previous = 0,
@@ -208,6 +209,14 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       cameraReach = 1;
       return;
     }
+    const passage = bridgePass(f.x, f.z - site.z, f.y);
+    const cap = passage
+      ? girderY - 2 + Math.max(0, Math.abs(passage.v) - 110)
+      : Infinity;
+    if (camera.position.y > cap) {
+      camera.position.y = cap;
+      camera.lookAt(f.phase === "docked" ? controls.target : camAim);
+    }
     offset.subVectors(camera.position, ship.position);
     const hit = cameraFraction(
       f.x - site.x,
@@ -228,6 +237,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       Math.max(0, length * length - offset.x ** 2 - offset.z ** 2),
     );
     camera.position.copy(ship.position).add(offset);
+    camera.position.y = Math.min(camera.position.y, cap);
     camera.lookAt(f.phase === "docked" ? controls.target : camAim);
   }
   function follow(dt, space) {
@@ -251,6 +261,18 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     const side = T.MathUtils.smoothstep(camera.aspect, 0.55, 1.8);
     const approach =
       1 - T.MathUtils.smoothstep(Math.max(f.speed, f.y - f.ground), 4, 45);
+    const pass = site === sites[1] && bridgePass(f.x, f.z - site.z, f.y);
+    low = T.MathUtils.damp(
+      low,
+      site === sites[1] && f.surface === "Water"
+        ? 1 - T.MathUtils.smoothstep(f.y, 1, 39)
+        : 0,
+      5,
+      dt,
+    );
+    const crossing = pass
+      ? 1 - T.MathUtils.smoothstep(Math.abs(pass.v), 105, 160)
+      : 0;
     const hover =
       !f.auto &&
       !f.tour &&
@@ -262,7 +284,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       Math.abs(f.climb) < 10;
     overhead = T.MathUtils.damp(
       overhead,
-      hover ? 1 - T.MathUtils.smoothstep(f.speed, 2, 20) : 0,
+      hover ? (1 - crossing) * (1 - T.MathUtils.smoothstep(f.speed, 2, 20)) : 0,
       4,
       dt,
     );
@@ -295,17 +317,18 @@ export async function createViewer(canvas, onData, onFailure, sound) {
         );
       const angle = departure.theta - chase.theta;
       chase.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
-      // Pitch the chase camera toward the distant globe, even while the craft noses down.
-      const distant = T.MathUtils.smoothstep(range(f, f.target), 2200, 5900);
-      const correction = f.transit
-        ? distant * space * (0.2 - cameraPitch * 0.23)
-        : 0;
-      aimOffset = T.MathUtils.damp(aimOffset, correction, 3, dt);
       chase.phi = T.MathUtils.lerp(chase.phi, departure.phi, blend);
       chase.radius = T.MathUtils.lerp(chase.radius, departure.radius, blend);
     }
     camera.position.setFromSpherical(chase).add(ship.position);
-    camera.position.y = Math.max(f.ground + 2, camera.position.y);
+    camera.position.y = Math.max(
+      f.ground + 2,
+      T.MathUtils.lerp(
+        camera.position.y,
+        ship.position.y + 7.5 + 3 * (scale - 1),
+        Math.max(crossing, low) * (1 - blend),
+      ),
+    );
     camAim
       .set(
         -4 * side * space,
@@ -356,6 +379,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     reticle.visible =
       f.phase === "flying" &&
       !f.auto &&
+      !f.arrived &&
       height < 450 &&
       !f.tour &&
       f.speed < 15 &&
@@ -425,6 +449,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       terrain.horizon.position.copy(camera.position).sub(terrain.root.position);
       terrain.update(time, transition, f.x - site.x, f.z - site.z, f.y);
     }
+    terrain.mirror?.update(renderer, scene, camera, f, time);
     renderer.render(scene, camera);
     if (now - lastData > 80 || before !== f.phase) {
       if (local.id === "new-york")
@@ -499,7 +524,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     restart() {
       Object.assign(f, flyover());
       keys.clear();
-      heading = overhead = cameraPitch = aimOffset = 0;
+      heading = overhead = low = cameraPitch = aimOffset = 0;
       controls.enabled = false;
       surface(f.local);
       onData(f, f.local);

@@ -14,6 +14,15 @@ export const bridgePoint = (u, v) => [
   -3434 - sin * u + cos * v,
 ];
 export const deckHeight = (u) => 41 * Math.min(1, (570 - Math.abs(u)) / 327);
+// Centre span only. Allow room for the wings and tail even at full bank.
+export const girderY = street + 36;
+export function bridgePass(x, z, y) {
+  if (y > girderY || Math.abs(x - 5255) > 300 || Math.abs(z + 3434) > 310)
+    return;
+  const u = (x - 5255) * cos - (z + 3434) * sin,
+    v = (x - 5255) * sin + (z + 3434) * cos;
+  if (Math.abs(u) < 230 && Math.abs(v) < 160) return { u, v };
+}
 function onSpan(x, z, margin) {
   const u = (x - 5255) * cos - (z + 3434) * sin,
     v = (x - 5255) * sin + (z + 3434) * cos;
@@ -78,7 +87,7 @@ export function cityMap([land, parks, roads, roofs], [water, trees], liberty) {
     square(trees[i], trees[i + 1], trees[i + 2] * 0.36, trees[i + 2]);
   square(8845, -824, 14, 39);
   square(8845, -824, 10, 93);
-  // shortcut: protect the cables as a solid envelope until under-bridge flight is supported.
+  // Separate the suspended deck from the solid towers and approach ramps.
   for (const side of [-1, 1]) {
     const points = [0, 80, 160, 230, 256, 340, 420, 500, 570];
     const top = [51, 63, 76, 81, 78, 59, 39, 19];
@@ -86,13 +95,15 @@ export function cityMap([land, parks, roads, roofs], [water, trees], liberty) {
       const a = side * points[i],
         b = side * points[i + 1],
         w = i === 3 ? 22 : 16;
-      obstacle([
+      const span = [
         top[i],
         ...bridgePoint(a, w),
         ...bridgePoint(a, -w),
         ...bridgePoint(b, -w),
         ...bridgePoint(b, w),
-      ]);
+      ];
+      if (i < 3) span.bottom = girderY;
+      obstacle(span);
     }
   }
   // Roads only render once. Collision footprints also span neighbouring tiles.
@@ -144,8 +155,9 @@ function clearance(p, x, z) {
   return (inside ? 1 : -1) * Math.sqrt(closest);
 }
 
-function citySurface(tile, x, z) {
+function citySurface(tile, x, z, y) {
   if (!tile) return;
+  let covered = false;
   let height = 0,
     supported = false;
   for (const p of tile.solid) {
@@ -160,12 +172,17 @@ function citySurface(tile, x, z) {
       continue;
     const d = clearance(p, x, z);
     if (d < -radius) continue;
+    if (p.bottom !== undefined && y <= p.bottom - 10) {
+      covered = true;
+      continue;
+    }
     if (p[0] > height) supported = false;
     height = p[0];
     supported ||= !p.obstacle && d >= 4.5;
   }
   if (height)
     return { top: street + height, kind: supported ? "Rooftop" : null };
+  if (covered) return { top: street - 4, kind: "Water", ceiling: girderY - 10 };
   if (tile.lakes.some((p) => clearance(p, x, z) > 0))
     return { top: street, kind: "Water" };
   let shore = -Infinity;
@@ -188,14 +205,14 @@ const inside = (x, z, b, margin) =>
 const terminal = { x: -24, z: 2, w: 8, d: 10, top: 10 };
 const pier = { x: -16, z: 2, w: 11, d: 3.3, top: 1 };
 
-export function surfaceAt(site, x, z, barriers) {
+export function surfaceAt(site, x, z, barriers, y = Infinity) {
   const dist = Math.hypot(x, z);
   if (dist <= 10) return { top: 0, kind: "Pad" };
   if (inside(x, z, terminal, radius)) return { top: terminal.top };
   if (inside(x, z, pier, radius)) return { top: pier.top };
   if (dist < 13 + radius) return { top: 0 };
   if (site.id === "new-york" && barriers.city) {
-    const surface = citySurface(barriers.city.at(x, z), x, z);
+    const surface = citySurface(barriers.city.at(x, z), x, z, y);
     if (surface) return surface;
   }
   let rock;
@@ -233,6 +250,12 @@ export function cameraFraction(x, y, z, dx, dy, dz, barriers) {
       if (!tile) continue;
       for (const p of tile.solid) {
         if (p[0] + street < Math.min(y, y + dy)) continue;
+        if (p.bottom !== undefined && y < p.bottom) {
+          if (y + dy < p.bottom) continue;
+          const roof = (p.bottom - y) / dy;
+          if (roof < t && clearance(p, x + roof * dx, z + roof * dz) >= 0)
+            t = Math.max(0, roof - 0.04);
+        }
         for (let k = 1, l = p.length - 2; k < p.length; l = k, k += 2) {
           const ax = p[l] - x,
             az = p[l + 1] - z,
@@ -247,6 +270,7 @@ export function cameraFraction(x, y, z, dx, dy, dz, barriers) {
             edge <= 1 &&
             ray >= 0 &&
             ray < t &&
+            (p.bottom === undefined || y + dy * ray >= p.bottom) &&
             y + dy * ray <= p[0] + street
           )
             t = Math.max(0, ray - 2 / Math.hypot(dx, dz));

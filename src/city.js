@@ -263,8 +263,10 @@ function block(tile, material, far, shadow, trim) {
       }
     }
   const buildings = mesh(v, uv, colors, ix, material);
+  buildings.layers.enable(1);
   buildings.renderOrder = -2;
   for (const light of landmarks) {
+    light.layers.enable(1);
     light.renderOrder = -2;
     buildings.add(light);
   }

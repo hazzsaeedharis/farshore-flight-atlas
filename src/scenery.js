@@ -28,6 +28,11 @@ function bridge(material) {
     // The two lancet openings share a central pier.
     box(x, 17, 0, 18, 42, 42, 0x896e65);
     box(x, 5, 0, 20, 2, 44, 0xb39176);
+    for (let i = 8; i < 36; i += 2) box(x, i, 0, 18.15, 0.17, 42.15, 0x594848);
+    for (const side of [-1, 1]) {
+      box(x, 6.5, side * 21.4, 15, 0.43, 0.65, 0xffb358);
+      box(x + side * 9.25, 6.5, 0, 0.65, 0.43, 38, 0xffbd66);
+    }
     box(x, 36, 0, 19, 1, 43, stone);
     for (const z of [-18, 0, 18]) {
       box(x, 56, z, 14, 39, 5.4, stone);
@@ -101,6 +106,20 @@ function bridge(material) {
       }
       for (let d = -171; d <= 171; d += 19)
         if (d) beam(x, 76, z, x + d, deckHeight(x + d), z, 0.31, 0xe8c5a0);
+    }
+  }
+  // Steel floor beams, bracing and amber service lamps visible from the river.
+  for (const z of [-14, -7, 0, 7, 14])
+    box(0, 36.64, z, 486, 0.72, 0.64, 0x292a39);
+  for (let i = -228; i <= 228; i += 12) {
+    box(i, 36.4, 0, 0.8, 0.78, 30, 0x353544);
+    for (const s of [-1, 1]) {
+      beam(i, 36.3, s * 14, i + 12, 36.3, 0, 0.28, 0x60534f);
+      box(i, 37.9, s * 15.05, 0.72, 2.1, 0.38, 0x9a7051);
+      if (i % 24 === 0) {
+        box(i, 36.1, s * 14, 1.3, 0.46, 0.88, 0xffcb74);
+        box(i, 38.2, s * 15.25, 1.3, 0.78, 0.28, 0xffdf98);
+      }
     }
   }
   const span = mesh();
@@ -189,7 +208,9 @@ export function harbor(root, city, material, glow) {
   torch.position.set(-5.6, 83, 7.7);
   torch.scale.setScalar(17);
   statue.add(torch);
-  root.add(fort, statue, bridge(material));
+  const span = bridge(material);
+  for (const item of [span, statue, torch, fort]) item.layers.enable(1);
+  root.add(fort, statue, span);
   return light;
 }
 
@@ -288,6 +309,7 @@ export function centralPark(root, rand, city, material) {
     g.stroke();
   }
   const light = lamps.mesh();
+  light.layers.enable(1);
   light.position.y = street;
   root.add(light);
   const texture = new T.CanvasTexture(c);

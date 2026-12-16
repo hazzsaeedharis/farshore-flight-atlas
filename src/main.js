@@ -1,6 +1,13 @@
 import "./style.css";
 import { flightAudio } from "./audio.js";
-import { sites, sights, bearing, range, approachRadius } from "./flight.js";
+import {
+  sites,
+  sights,
+  bearing,
+  planetAhead,
+  range,
+  approachRadius,
+} from "./flight.js";
 const $ = (id) => document.getElementById(id);
 const sound = flightAudio($("sound"));
 const guide = $("guide"),
@@ -83,14 +90,24 @@ function telemetry(f, local) {
       : Math.abs(angle) < 5
         ? "Ahead"
         : Math.abs(angle) + "° " + (angle > 0 ? "right" : "left");
-  const place = phase === "space" ? target.name : local.name;
+  const holding =
+    phase === "atmosphere" &&
+    Math.abs(f.climb) < 0.2 &&
+    !f.transit &&
+    !f.entering;
+  const place =
+    phase === "space" || (orbit && f.transit) ? target.name : local.name;
   $("sights").hidden = !city || fallback;
   text("name", place);
   const state = {
     launching: "Taking off",
     touchdown: "Touchdown",
     space: "In orbit",
-    atmosphere: f.climb > 0 ? "Ascent" : "Approach",
+    atmosphere: holding
+      ? "High atmosphere"
+      : f.climb > 0 || f.transit
+        ? "Ascent"
+        : "Approach",
     docked: f.surface === "Pad" ? local.port : "Landed",
     flying: guided
       ? f.tour
@@ -104,10 +121,19 @@ function telemetry(f, local) {
   };
   text("region", state[phase]);
   let detail = spot + (surface ? " · " + surface : "");
-  if (phase === "atmosphere")
-    detail =
-      f.climb > 0
-        ? "Leaving " + local.name + (f.transit ? " · To " + target.name : "")
+  if (f.underBridge) detail = "Under Brooklyn Bridge · East River";
+  else if (holding) {
+    const ahead = planetAhead(f);
+    detail = ahead
+      ? ahead.name +
+        " ahead · " +
+        (touch ? "Drag up to travel" : "Hold W to travel")
+      : "Aim at a planet and fly forward";
+  } else if (phase === "atmosphere")
+    detail = f.transit
+      ? "Leaving " + local.name + " · To " + target.name
+      : f.climb > 0
+        ? "Leaving " + local.name
         : "Descending to " + local.name;
   else if (orbit)
     detail =
@@ -147,7 +173,18 @@ function telemetry(f, local) {
   else if (phase === "space" && f.transit && f.speed < 20)
     hint = touch ? "Drag up to continue" : "W to continue · P for autopilot";
   else if (docked) hint = "Drag to look around";
-  else if (f.blocked) hint = "Climb to clear the obstacle";
+  else if (f.blocked)
+    hint = f.underBridge
+      ? "Turn away from the pier"
+      : "Climb to clear the obstacle";
+  else if (f.arrived?.name === "Brooklyn Bridge")
+    hint = touch
+      ? "Drag up to fly under the bridge"
+      : "Hold W to fly under the bridge";
+  else if (f.underBridge)
+    hint = touch
+      ? "Drag forward to clear the span"
+      : "Fly forward to clear the span";
   else if (!f.surface && f.speed < 6 && flying)
     hint = "Find a clear landing spot";
   else if (!f.landing && flying && f.speed < 3)

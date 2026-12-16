@@ -1,4 +1,5 @@
 import * as T from "three";
+import { reflections, riverShader } from "./reflections.js";
 import { buildCity } from "./city.js";
 import { batch } from "./ship.js";
 
@@ -183,11 +184,13 @@ export function world(site, city) {
   const cyl = (x, y, z, rt, rb, h, m, n = 24) =>
     grid(new T.CylinderGeometry(rt, rb, h, n), m, x, y, z);
   const sea = site.id !== "vesper";
+  const mirror = site.id === "new-york" ? reflections() : null;
   const base = new T.Mesh(
     new T.PlaneGeometry(12800, 12800),
     new T.ShaderMaterial({
       transparent: true,
       uniforms: {
+        ...mirror?.uniforms,
         space: horizon.material.uniforms.space,
         plate: horizon.material.uniforms.plate,
         shore: horizon.material.uniforms.shore,
@@ -201,27 +204,26 @@ export function world(site, city) {
       fragmentShader: `varying vec3 p;uniform vec3 color,fogTint;uniform float water,time,shore,space;uniform sampler2D plate;
     float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
     float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+    ${mirror ? riverShader : ""}
     void main(){float dist=length(cameraPosition-p);vec3 v=normalize(cameraPosition-p);
     float n=noise(p.xz*vec2(.32,1.3)+time*vec2(.15,.55)*water);
     float fine=noise(p.xz*vec2(1.2,4.)-time*.41*water);
     vec3 c=color*(.55+.45*n+.35*fine);
     if(water>.5){
+      ${
+        mirror
+          ? "c=river(p,v,dist,n,fine);"
+          : `
       float ripple=(n-.5)*.11+(fine-.5)*.06;
       float u=.5+(atan(-v.x,-v.z)+.66)/3.14159265;
       float elevation=clamp(.21+v.y*1.45+ripple,.21,.95);
       vec3 reflection=texture2D(plate,vec2(u+ripple*.07,elevation)).rgb;
-      if(shore>.7){
-        float band=noise(vec2(93.*u+ripple*4.,1.));
-        float glitter=smoothstep(.56,.91,band)*smoothstep(-.05,.06,ripple);
-        reflection=vec3(.01,.025,.077)+glitter*mix(vec3(.11,.38,.82),vec3(1.,.51,.19),band);
-      }
-      if(shore<.7){
         float depth=noise(p.xz*.004+noise(p.xz*.017)*.32);
         c=mix(c*vec3(.38,.48,.75),vec3(.115,.62,.48),smoothstep(.22,.74,depth));
         c+=vec3(.44,.67,.59)*smoothstep(.71,.81,depth)*(.4+n*.4);
-      }
       c=mix(c,reflection,.12+.53*pow(1.-abs(v.y),3.));
-      c+=vec3(.24,.32,.30)*smoothstep(.043,.079,ripple)*(1.-smoothstep(90.,300.,dist));
+      c+=vec3(.24,.32,.30)*smoothstep(.043,.079,ripple)*(1.-smoothstep(90.,300.,dist));`
+      }
     }else{
       float rock=noise(p.xz*.008+noise(p.xz*.033)*.28);
       float seam=abs(rock-.47+.022*(n-.5));
@@ -504,6 +506,7 @@ export function world(site, city) {
     root,
     horizon,
     barriers,
+    mirror,
     update(t, space, x, z, y) {
       base.position.set(x, -site.height, z);
       base.material.uniforms.time.value = t;
@@ -526,6 +529,7 @@ export function world(site, city) {
       mats.forEach((m) => m.dispose());
       glowMat.dispose();
       topMap.dispose();
+      mirror?.dispose();
       skyline?.dispose();
     },
   };
