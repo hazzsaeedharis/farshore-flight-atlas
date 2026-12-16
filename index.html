@@ -15,187 +15,199 @@
     />
   </head>
   <body>
-    <header class="mast">
-      <a class="brand" href="./" aria-label="Farshore Flight Atlas home"
-        ><span class="mark" aria-hidden="true">◈</span> FARSHORE
-        <span class="brand-sub">Flight Atlas</span></a
-      >
-      <div class="top-tools">
-        <label for="destination">Destination</label>
-        <select id="destination" aria-label="Destination"></select>
-        <button
-          id="sound"
-          aria-label="Sound"
-          aria-pressed="true"
-          title="Mute sound (M)"
-        >
+    <main class="exhibit">
+      <div id="stage">
+        <div class="still"></div>
+        <canvas
+          id="view"
+          tabindex="0"
+          aria-label="Flight. Press W to fly or drag to steer. Release to hover."
+        ></canvas>
+      </div>
+      <header>
+        <a class="brand" href="./" aria-label="Farshore Flight Atlas home">
           <svg
-            width="18"
-            height="18"
+            width="32"
+            height="32"
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <circle cx="16" cy="16" r="11" />
+            <ellipse
+              cx="16"
+              cy="16"
+              rx="17"
+              ry="5"
+              transform="rotate(-37 16 16)"
+            />
+            <circle cx="22" cy="5.5" r="2" fill="currentColor" />
+          </svg>
+          <span>Farshore</span>
+        </a>
+        <button id="worlds" aria-haspopup="dialog">
+          <svg
+            width="17"
+            height="17"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
+            stroke-width="1.5"
             aria-hidden="true"
           >
-            <path d="M11 4 5 9H2v6h3l6 5Z" />
-            <path class="waves" d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14" />
-            <path class="muted" d="m16 9 6 6m0-6-6 6" />
+            <circle cx="12" cy="12" r="10" />
+            <ellipse cx="12" cy="12" rx="4.3" ry="10" />
+            <path d="M2 12h20" />
+          </svg>
+          Worlds
+          <svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true">
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              d="m1 1 4 4 4-4"
+            />
           </svg>
         </button>
-        <button id="help"><span aria-hidden="true">⌨</span> Controls</button
-        ><button id="full"><span aria-hidden="true">⛶</span> Fullscreen</button>
-      </div>
-    </header>
-    <main>
-      <section
-        class="exhibit"
-        aria-label="Interactive spacecraft and landing site"
-      >
-        <div class="stage" id="stage">
-          <div class="still" aria-hidden="true"></div>
-          <canvas
-            id="view"
-            tabindex="0"
-            aria-label="3D spacecraft. Drag to orbit when docked. Fly with arrows and adjust throttle with W and S."
-          ></canvas>
-        </div>
-        <div class="shade"></div>
-        <div class="intro">
-          <div class="overline"><i></i><span id="kind">Ocean planet</span></div>
-          <h1 id="name">Aurelia</h1>
-          <p class="station">
-            <span class="locator" aria-hidden="true">⌖</span>
-            <span id="port">Caldera Station</span>
-          </p>
-          <p id="description">
-            Skim turquoise inland seas and touch down among the limestone towers
-            of Caldera Station.
-          </p>
-          <div class="action-row">
-            <button id="launch" class="primary" disabled>
-              <span id="action-label">Loading craft</span
-              ><span aria-hidden="true">↗</span></button
-            ><button hidden id="land" class="orbit-action">Land here</button
-            ><button hidden id="assist" class="orbit-action">Autopilot</button
-            ><button
-              class="homeview"
-              id="camera"
-              aria-label="Reset orbit view"
-              title="Reset orbit view"
+        <div class="tools">
+          <button
+            id="sound"
+            aria-label="Sound"
+            aria-pressed="true"
+            title="Mute sound (M)"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
             >
-              ⟲
-            </button>
-          </div>
+              <path d="M11 4 5 9H2v6h3l6 5Z" />
+              <path
+                class="waves"
+                d="M15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"
+              />
+              <path class="muted" d="m16 9 6 6m0-6-6 6" />
+            </svg>
+          </button>
+
+          <button
+            id="help"
+            aria-label="Controls"
+            title="Controls and pause (?)"
+            aria-haspopup="dialog"
+          >
+            ?
+          </button>
+          <button
+            id="full"
+            aria-label="Fullscreen"
+            title="Fullscreen"
+            aria-pressed="false"
+          >
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 20 20"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5" />
+            </svg>
+          </button>
         </div>
-        <div class="ship-tag">
-          <i></i><span>VESPERWING</span><b id="state">Docked</b>
-        </div>
-        <div id="course" hidden>
-          <div class="readout">
-            <span id="pointer" aria-hidden="true">↑</span
-            ><strong id="course-name"></strong><span id="turn"></span>
-          </div>
-          <span id="cue"></span>
-        </div>
-        <div class="hud" id="hud" hidden>
-          <div>
-            <span>Speed</span><strong id="speed">0</strong><small>km/h</small>
-          </div>
-          <div>
-            <span id="alt-label">Altitude</span><strong id="alt">0</strong
-            ><small>m</small>
-          </div>
-          <div>
-            <span>Target</span><strong id="range">0</strong><small>m</small>
-          </div>
-          <div>
-            <span>Climb</span><strong id="climb">0</strong><small>m/s</small>
-          </div>
-          <label
-            >Throttle
-            <input id="throttle" type="range" min="0" max="100" value="0"
-          /></label>
-        </div>
-        <div class="touch" id="touch" hidden aria-label="Flight controls">
-          <button data-dir="left" aria-label="Bank left">←</button
-          ><button data-dir="up" aria-label="Climb">↑</button
-          ><button data-dir="down" aria-label="Descend">↓</button
-          ><button data-dir="right" aria-label="Bank right">→</button
-          ><button data-dir="brake" aria-label="Brake">B</button>
-        </div>
-        <div class="scene-foot">
-          <span id="sector">Viridian system</span
-          ><span id="hint">Drag to orbit · Scroll to zoom</span>
-        </div>
-      </section>
-      <section class="destinations" aria-labelledby="dest-title">
-        <div class="dest-head">
-          <h2 id="dest-title">Set a course</h2>
-          <span id="route"></span>
-        </div>
-        <div class="cards" id="cards"></div>
-      </section>
-    </main>
-    <div id="announce" class="sr" role="status" aria-live="polite"></div>
-    <dialog id="guide">
-      <div class="guide-head">
-        <h2>Flight controls</h2>
-        <button id="close" aria-label="Close controls">×</button>
+      </header>
+      <div id="touch" hidden>
+        <button data-dir="up" aria-label="Climb">↑</button>
+        <button data-dir="down" aria-label="Descend">↓</button>
       </div>
+      <footer>
+        <div class="place">
+          <div class="eyebrow">
+            <i></i><span id="region">Flight Atlas</span>
+          </div>
+          <h1 id="name">New York</h1>
+          <span id="detail">Loading the city…</span>
+        </div>
+        <div id="hint"></div>
+        <button hidden id="action"></button>
+      </footer>
+    </main>
+    <dialog id="picker" aria-labelledby="dest-title">
+      <div class="heading">
+        <h2 id="dest-title">Choose a world</h2>
+        <button aria-label="Close worlds">×</button>
+      </div>
+      <div id="cards"></div>
+      <p id="route">
+        Pick a destination to fly there. Steer at any time to take over.
+      </p>
+    </dialog>
+    <dialog id="guide" aria-labelledby="head">
+      <div class="heading">
+        <h2 id="head">Flight controls</h2>
+        <button aria-label="Close controls">×</button>
+      </div>
+      <p>
+        Let the tour play, or tap the view to take over. Pick a world to fly
+        there automatically. Choose your current world to return to its pad.
+      </p>
       <dl>
         <div>
-          <dt>Take off / brake to hover</dt>
-          <dd>Space / hold Space</dd>
+          <dt>Fly / reverse slowly</dt>
+          <dd>W / S</dd>
         </div>
         <div>
-          <dt>Bank left or right</dt>
-          <dd>← → or A / D</dd>
+          <dt>Turn / fine turn</dt>
+          <dd>← → or A D / Q E</dd>
         </div>
         <div>
-          <dt>Pitch up or down</dt>
-          <dd>↑ / ↓</dd>
+          <dt>Climb / descend</dt>
+          <dd>↑ ↓</dd>
         </div>
         <div>
-          <dt>Throttle / boost</dt>
-          <dd>W and S / hold Shift</dd>
+          <dt>Boost</dt>
+          <dd>Shift</dd>
         </div>
         <div>
-          <dt>Rudder / autopilot</dt>
-          <dd>Q and E / P</dd>
+          <dt>Take off / hover</dt>
+          <dd>Space</dd>
         </div>
         <div>
-          <dt>Land here / cancel</dt>
+          <dt>Fine movement</dt>
+          <dd>Space + WASD</dd>
+        </div>
+        <div>
+          <dt>Land / cancel landing</dt>
           <dd>L</dd>
         </div>
         <div>
-          <dt>Move in a hover</dt>
-          <dd>Space + WASD or drag</dd>
-        </div>
-        <div>
-          <dt>Toggle sound</dt>
-          <dd>M</dd>
+          <dt>Autopilot / sound</dt>
+          <dd>P / M</dd>
         </div>
       </dl>
       <p>
-        Set a destination, take off and climb above 380 m. Follow the arrow,
-        then pitch down to approach. In New York, fly straight from the pad into
-        the central avenue. Use B to brake on touchscreens.
+        Drag up to fly, sideways to turn. Release to hover. A short drag nudges
+        the ship. Use the arrows to change height. Hold down to land or choose
+        Land over a clear spot.
       </p>
       <p>
-        Brake over a clear spot, level the wings and hold ↓, or choose Land
-        here. The green ring shows your landing spot. Drag while hovering to
-        adjust. Height shows clearance over the surface below. Aim for open
-        streets, flat roofs, water or open ground. Take off again from where you
-        landed.
+        From Hudson Terminal fly straight along 42nd Street. Turn left for
+        Central Park or right for Lower Manhattan. Climb above 850 m to leave a
+        world.
       </p>
-      <p>
-        Autopilot can fly the entire route. Steer or change throttle to take
-        over at any time. While docked, drag to look around or pinch to zoom.
-      </p>
+      <button id="tour">Restart world tour</button>
     </dialog>
+    <div id="announce" class="sr" role="status" aria-live="polite"></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

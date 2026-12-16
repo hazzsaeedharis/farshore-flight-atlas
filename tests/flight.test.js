@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   parked,
+  flyover,
+  travel,
   launch,
   land,
   assist,
@@ -14,11 +16,20 @@ import {
 } from "../src/flight.js";
 import {
   cameraFraction,
-  cityBlocks,
+  cityMap,
+  district,
   surfaceAt,
-  waterfront,
+  street,
 } from "../src/terrain.js";
-const city = cityBlocks();
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+const city = [];
+city.city = cityMap(
+  JSON.parse(
+    gunzipSync(readFileSync(new URL("../src/nyc.bin", import.meta.url))),
+  ),
+);
+const ny = sites[1];
 function advance(f, seconds, ...commands) {
   const keys = new Set(commands);
   for (let i = 0; i < Math.round(seconds * 60); i++)
@@ -34,7 +45,7 @@ test("manual climb, bank, rudder and braking respond gradually", () => {
   const yaw = f.yaw;
   advance(f, 1.5, "yawLeft", "brake");
   assert.ok(f.speed < 1 && f.throttle === 0 && f.yaw > yaw);
-  advance(f, 8, "up", "boost");
+  advance(f, 15, "up", "boost");
   assert.equal(f.phase, "space");
   assert.equal(vacuum(f, nearest(f)), 1);
 });
@@ -46,8 +57,9 @@ test("manual climb, coast, descent and braking reach another world without autop
     for (let i = 0; i < fps * 70 && f.phase !== "docked"; i++) {
       const keys = new Set();
       const distance = range(f, sites[1]);
-      if (f.y < 380 && distance > 1800) keys.add("up");
-      if (distance < 1200 && f.y > distance * 0.35) keys.add("down");
+      if (f.y < 890 && distance > 1800) keys.add("up");
+      if (distance > f.speed / 3.5 + 5 && distance > 12) keys.add("faster");
+      if (distance < 1500 && f.y > distance * 0.6) keys.add("down");
       if (distance < f.speed / 3.5 + 4) keys.add("brake");
       if (distance < 10) keys.add("down");
       step(f, keys, 1 / fps);
@@ -68,7 +80,7 @@ test("manual touchdown works over the deck and away from it", () => {
   advance(f, 2);
   assert.equal(f.phase, "docked");
   launch(f);
-  advance(f, 3.8);
+  advance(f, 3.8, "faster");
   advance(f, 4, "down", "brake");
   advance(f, 5, "down", "brake");
   assert.equal(f.phase, "docked");
@@ -128,11 +140,11 @@ test("fly between towers, land in the street and lift off from the same spot", (
   const ny = sites[1],
     f = parked(ny);
   launch(f);
-  advance(f, 8);
+  advance(f, 5.1, "faster");
   assert.equal(f.surface, "Street");
   assert.equal(f.y, 14);
   assert.ok(ny.z - f.z > 185 && ny.z - f.z < 225);
-  assert.ok(city.some((b) => b.top > f.y && Math.abs(b.z - f.z + ny.z) < 30));
+  assert.ok(surfaceAt(ny, 45, f.z - ny.z, city).top > f.y);
   advance(f, 3, "brake");
   land(f);
   advance(f, 1);
@@ -142,11 +154,11 @@ test("fly between towers, land in the street and lift off from the same spot", (
   land(f);
   advance(f, 7);
   assert.equal(f.phase, "docked");
-  assert.equal(f.y, waterfront.top);
+  assert.equal(f.y, street);
   const { x, z } = f;
   launch(f);
   advance(f, 3);
-  assert.equal(f.y, waterfront.top + 14);
+  assert.equal(f.y, street + 14);
   assert.equal(f.x, x);
   assert.equal(f.z, z);
   f.target = ny;
@@ -155,46 +167,66 @@ test("fly between towers, land in the street and lift off from the same spot", (
   assert.equal(f.phase, "docked");
   assert.equal(range(f, ny), 0);
 });
-test("roofs support landing and takeoff at their own elevations", () => {
-  const ny = sites[1];
-  for (const b of city) {
+test("clear locations across the five boroughs support landing and relaunch in place", () => {
+  for (const [x, z, place, kind] of [
+    [0, -1230, "42nd Street", "Street"],
+    [-3100, -1600, "Central Park", "Park"],
+    [-13250, 150, "Upper Manhattan", "Street"],
+    [5931, -4400, "Brooklyn", "Park"],
+    [15685, -400, "Staten Island", "Rooftop"],
+    [4750, -2000, "Downtown", "Rooftop"],
+    [-9705, -2275, "The Bronx", "Street"],
+    [-3013, -6467, "Queens", "Rooftop"],
+    [0, 950, "Hudson River", "Water"],
+    [5745, -2010, "Lower Manhattan", "Rooftop"],
+  ]) {
+    const floor = surfaceAt(ny, x, z, city);
+    assert.equal(district(city.city, x, z), place);
+    assert.equal(floor.kind, kind);
     const f = {
       ...parked(ny),
       phase: "flying",
-      x: b.x,
-      z: ny.z + b.z,
-      y: b.top + 17,
+      x,
+      z: ny.z + z,
+      y: floor.top + 19,
       yaw: 1.32,
     };
-    advance(f, 6, "down");
-    assert.equal(f.phase, "docked");
-    assert.equal(f.surface, "Rooftop");
-    assert.equal(f.y, b.top);
-    assert.equal(f.yaw, 1.32);
+    advance(f, 8, "down");
+    assert.equal(f.phase, "docked", place);
+    assert.equal(f.local, ny);
+    assert.equal(f.surface, kind);
+    assert.equal(f.y, floor.top);
     launch(f);
-    advance(f, 2);
-    assert.equal(f.y, b.top + 14);
-    assert.equal(f.z, ny.z + b.z);
-    assert.equal(f.x, b.x);
+    advance(f, 2.4);
+    assert.deepEqual(
+      [f.x, f.z, f.y, f.yaw],
+      [x, ny.z + z, floor.top + 14, 1.32],
+    );
+    travel(f, ny);
+    for (let i = 0; i < 60 * 200 && f.phase !== "docked"; i++) {
+      step(f, new Set(), 1 / 60, city);
+      assert.equal(f.local, ny);
+      assert.notEqual(f.phase, "space");
+    }
+    assert.equal(f.phase, "docked", place);
+    assert.equal(range(f, ny), 0);
   }
 });
-test("walls stop a low pass at boost speed without popping the ship up", () => {
-  const ny = sites[1],
-    f = {
-      ...parked(ny),
-      phase: "flying",
-      z: ny.z - 84,
-      y: 2,
-      yaw: -Math.PI / 2,
-      speed: 92,
-    };
-  const keys = new Set(["boost"]);
-  for (let i = 0; i < 20; i++) step(f, keys, 0.08, city);
-  assert.ok(f.x < 8 && f.y === 2 && f.speed < 1);
-  assert.ok(cameraFraction(0, 5, -84, 30, 3, 0, city) < 0.6);
-  assert.equal(cameraFraction(0, 5, -84, 0, 3, -50, city), 1);
-  assert.equal(cameraFraction(0, 150, -84, 30, 3, 0, city), 1);
-  assert.ok(!surfaceAt(ny, 17, -84, city).kind);
+test("walls stop a low pass at boost speed and retract the camera", () => {
+  const f = {
+    ...parked(ny),
+    phase: "flying",
+    z: ny.z - 202,
+    y: 2,
+    yaw: -Math.PI / 2,
+    speed: 115,
+  };
+  for (let i = 0; i < 20; i++) step(f, new Set(["boost"]), 0.08, city);
+  assert.ok(f.x < 11 && f.y === 2 && f.speed < 1);
+  assert.ok(cameraFraction(0, 5, -202, 50, 3, 0, city) < 0.6);
+  assert.equal(cameraFraction(0, 5, -202, 0, 3, -50, city), 1);
+  assert.equal(cameraFraction(0, 200, -202, 50, 3, 0, city), 1);
+  assert.ok(!surfaceAt(ny, 18, -202, city).kind);
 });
 test("open ground on Vesper supports touchdown and relaunch", () => {
   const f = {
@@ -212,22 +244,51 @@ test("open ground on Vesper supports touchdown and relaunch", () => {
   advance(f, 2);
   assert.equal(f.y, 14 - sites[2].height);
 });
-test("precision hover moves sideways onto a roof, then stops without changing heading", () => {
-  const ny = sites[1];
-  const f = { ...parked(ny), phase: "flying", y: 76, z: ny.z - 84 };
-  advance(f, 3.8, "brake", "right");
+test("precision hover slides onto a roof beyond the old boundary", () => {
+  const f = { ...parked(ny), phase: "flying", y: 187, z: ny.z - 1450 };
+  advance(f, 4.6, "brake", "right");
   advance(f, 1);
   assert.equal(f.yaw, 0);
-  assert.ok(Math.abs(f.x - 34) < 0.5);
+  assert.ok(Math.abs(f.x - 41.4) < 0.5);
   assert.equal(f.surface, "Rooftop");
-  assert.equal(f.ground, 52);
+  assert.equal(f.ground, 150);
   land(f);
   advance(f, 8);
   assert.equal(f.phase, "docked");
-  assert.equal(f.y, 52);
-  assert.equal(f.surface, "Rooftop");
+  assert.equal(f.y, 150);
   launch(f);
   advance(f, 2);
   advance(f, 1, "brake", "slower");
-  assert.ok(f.z > ny.z - 77);
+  assert.ok(f.z > ny.z - 1443);
+});
+test("a full eastbound flight stays low, releasing thrust hovers and landing needs no button", () => {
+  const f = flyover();
+  advance(f, 27, "faster");
+  advance(f, 3);
+  assert.ok(!f.tour && !f.auto && f.speed < 0.1);
+  assert.ok(f.z < ny.z - 1400 && f.phase === "flying");
+  advance(f, 12, "down");
+  assert.equal(f.phase, "docked");
+  assert.equal(f.surface, "Street");
+});
+test("tour flies through Midtown then cycles through all three worlds without input", () => {
+  const f = flyover(),
+    visited = [];
+  let last;
+  for (let i = 0; i < 165 * 25; i++) {
+    step(f, new Set(), 1 / 25, f.local === ny ? city : []);
+    assert.ok(!f.blocked);
+    if (f.phase === "docked" && last !== f.phase) visited.push(f.local.code);
+    last = f.phase;
+  }
+  assert.deepEqual(visited, ["VSP", "AUR", "NYC"]);
+});
+test("other surfaces continue past their old radius", () => {
+  for (const site of [sites[0], sites[2]]) {
+    const f = { ...parked(site), x: site.x + 4200, y: 8, phase: "flying" };
+    advance(f, 9, "down");
+    assert.equal(f.phase, "docked");
+    assert.equal(f.y, -site.height);
+    assert.equal(f.local, site);
+  }
 });

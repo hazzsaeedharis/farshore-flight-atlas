@@ -22,22 +22,26 @@ function sky(site) {
     uniforms: {
       space: { value: 0 },
       plate: { value: skyMaps.get(site.id) },
-      shore: { value: site.id === "new-york" ? 0.21 : 0.25 },
+      shore: { value: site.id === "new-york" ? 0.73 : 0.25 },
       zenith: { value: new T.Color(site.sky) },
     },
     vertexShader: `varying vec3 dir; void main(){dir=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `uniform sampler2D plate; uniform vec3 zenith; uniform float shore,space; varying vec3 dir;
     void main(){vec3 d=normalize(dir);float lon=atan(d.x,d.z);float u=.5+(lon+.66)/3.14159265;
     float v=shore+asin(d.y)/.66;vec3 c=texture2D(plate,vec2(u,clamp(v,.003,.997))).rgb;
-    c=mix(c,zenith*.28,1.-smoothstep(-.03,.15,v));
-    c=mix(c,zenith,smoothstep(.87,1.6,v));
+    if(shore>.7){
+      vec3 dusk=mix(vec3(.29,.32,.45),vec3(.92,.44,.205),smoothstep(-.7,.8,d.x)*.64);
+      c=mix(dusk,texture2D(plate,vec2(u,clamp(.85+.6*d.y,.85,.995))).rgb,smoothstep(-.008,.24,d.y));
+      c=mix(c,zenith*.65,1.-smoothstep(-.18,0.,d.y));
+    }else c=mix(c,zenith*.28,1.-smoothstep(-.03,.15,v));
+    c=mix(c,zenith,smoothstep(.94,1.55,v));
     c=mix(c,zenith*.72,space*.72);
     c*=1.-space*.66*smoothstep(-.25,.25,d.y);
     gl_FragColor=vec4(c,1.-smoothstep(.29,.92,space+space*(1.-space)*d.y));
     #include <colorspace_fragment>
     }`,
   });
-  const o = new T.Mesh(new T.SphereGeometry(1600, 48, 20), m);
+  const o = new T.Mesh(new T.SphereGeometry(9500, 48, 20), m);
   o.renderOrder = -10;
   return o;
 }
@@ -139,7 +143,7 @@ export const sharedGlow = new T.CanvasTexture(
     return c;
   })(),
 );
-export function world(site) {
+export function world(site, city) {
   const root = new T.Group(),
     solid = new T.Group(),
     barriers = [];
@@ -172,7 +176,7 @@ export function world(site) {
     grid(new T.CylinderGeometry(rt, rb, h, n), m, x, y, z);
   const sea = site.id !== "vesper";
   const base = new T.Mesh(
-    new T.PlaneGeometry(3400, 3400),
+    new T.PlaneGeometry(12800, 12800),
     new T.ShaderMaterial({
       transparent: true,
       uniforms: {
@@ -196,7 +200,7 @@ export function world(site) {
     if(water>.5){
       float ripple=(n-.5)*.11+(fine-.5)*.06;
       float u=.5+(atan(-v.x,-v.z)+.66)/3.14159265;
-      float elevation=clamp(shore+v.y*1.45+ripple,shore,.95);
+      float elevation=clamp(min(shore,.21)+v.y*1.45+ripple,min(shore,.21),.95);
       vec3 reflection=texture2D(plate,vec2(u+ripple*.07,elevation)).rgb;
       c=mix(c,reflection,.12+.53*pow(1.-abs(v.y),3.));
       c+=vec3(.24,.32,.30)*smoothstep(.043,.079,ripple)*(1.-smoothstep(90.,300.,dist));
@@ -204,7 +208,7 @@ export function world(site) {
       c*=.42+noise(p.xz*.067)+noise(p.xz*1.7)*.4;
     }
     c=mix(c,fogTint,.42*smoothstep(150.,920.,dist));
-    gl_FragColor=vec4(c,(1.-smoothstep(610.,1080.,dist))*(1.-smoothstep(.04,.44,space)));
+    gl_FragColor=vec4(c,(1.-smoothstep(2400.,5400.,dist))*(1.-smoothstep(.04,.44,space)));
     #include <colorspace_fragment>
     }`,
     }),
@@ -365,9 +369,10 @@ export function world(site) {
     basalt = mat(0x493d43);
   basalt.map = materialMap("basalt");
   basalt.color.set(0xbb9f9b);
-  let releaseCity;
+  let skyline;
   if (site.id === "new-york") {
-    releaseCity = buildCity(box, rand, barriers, black, steel, light);
+    barriers.city = city;
+    skyline = buildCity(root, rand, city);
   } else
     for (let i = 0; i < 65; i++) {
       const a = rand() * Math.PI * 2,
@@ -473,12 +478,14 @@ export function world(site) {
     root,
     horizon,
     barriers,
-    update(t, space) {
+    update(t, space, x, z) {
+      base.position.set(x, -site.height, z);
       base.material.uniforms.time.value = t;
       horizon.material.uniforms.space.value = space;
       const visibility = 1 - T.MathUtils.smoothstep(space, 0.03, 0.43);
       for (const m of surfaces) m.opacity = visibility;
       glowMat.opacity = 0.75 * visibility;
+      skyline?.update(x, z, visibility);
     },
     dispose() {
       const geo = new Set(),
@@ -493,7 +500,7 @@ export function world(site) {
       mats.forEach((m) => m.dispose());
       glowMat.dispose();
       topMap.dispose();
-      releaseCity?.();
+      skyline?.dispose();
     },
   };
 }

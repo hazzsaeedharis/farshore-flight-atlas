@@ -20,6 +20,7 @@ try {
       screen: viewport,
       hasTouch: touch,
       deviceScaleFactor: 1,
+      reducedMotion: width === 3440 ? "reduce" : "no-preference",
     });
     const errors = [];
     // Sample the game output immediately before the speakers, even in headless mode.
@@ -47,174 +48,124 @@ try {
       if (m.type() === "error") errors.push(m.text());
     });
     const button = (name) => p.getByRole("button", { name, exact: true });
-    const dest = p.getByRole("combobox", { name: "Destination" });
-    const state = (value) =>
+    const region = (name) =>
       p.waitForFunction(
-        (value) => document.getElementById("state").textContent === value,
-        value,
+        (name) => document.querySelector("#region").textContent === name,
+        name,
         { timeout: 85000 },
       );
     const text = (id) => p.locator("#" + id).textContent();
+    const choose = async (name) => {
+      await button("Worlds").click();
+      await p.waitForFunction(() =>
+        [...document.querySelectorAll("#cards img")].every(
+          (i) => i.naturalWidth > 0,
+        ),
+      );
+      await button("Fly to " + name).click();
+    };
     try {
       await p.goto(url);
-      await button("Take off").waitFor();
-      const sound = button("Sound");
-      assert.equal(await sound.getAttribute("aria-pressed"), "true");
-      assert.ok(await sound.isEnabled());
-      await button("Set course for Vesper").click();
-      assert.equal(await dest.inputValue(), "vesper");
-      assert.equal(await text("name"), "Aurelia");
+      await region(width === 3440 ? "Hudson Terminal" : "World tour");
+      assert.equal(await text("name"), "New York");
+      assert.equal(await button("Brake").count(), 0);
       await button("Fullscreen").click();
-      const box = await p.locator(".exhibit").boundingBox();
-      assert.equal(box.width, width);
-      assert.ok(Math.abs(box.y + box.height - height) <= 1);
+      const bounds = await p.locator("#view").boundingBox();
+      assert.equal(bounds.width, width);
+      assert.ok(Math.abs(bounds.height - height) < 2);
       assert.ok(
-        (await p.locator("#view").boundingBox()).height > height * 0.55,
+        await p.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
       );
+      const sound = button("Sound");
       if (width === 1440) {
-        await dest.selectOption("new-york");
-        await button("Autopilot").click();
+        assert.equal(await sound.getAttribute("aria-pressed"), "true");
+        await p.waitForFunction(() =>
+          document
+            .querySelector("#detail")
+            .textContent.startsWith("42nd Street"),
+        );
+        await p.keyboard.down("w");
+        await region("Free flight");
         await p.waitForFunction(() => window.outputLevel?.() > 0.005);
         await p.keyboard.press("m");
         await p.waitForFunction(() => window.outputLevel() < 0.0001);
         assert.equal(await sound.getAttribute("aria-pressed"), "false");
         await sound.click();
         await p.waitForFunction(() => window.outputLevel() > 0.005);
-        await state("Ascent");
-        await state("Spaceflight");
+        await p.waitForTimeout(10600);
+        await p.keyboard.up("w");
+        await region("Hover");
         await button("Controls").click();
-        const before = await text("range");
-        await p.waitForTimeout(330);
-        assert.equal(await text("range"), before);
         await p.waitForFunction(() => window.outputLevel() < 0.0001);
-        console.log("PASS flight audio, mute, unmute and pause");
         await button("Close controls").click();
         await p.waitForFunction(() => window.outputLevel() > 0.005);
-        await p.keyboard.down("ArrowRight");
-        await button("Autopilot").waitFor();
-        await p.keyboard.up("ArrowRight");
-        await dest.selectOption("vesper");
-        assert.equal(await text("state"), "Spaceflight");
-        assert.ok(+(await text("range")) > 1000);
-        await button("Autopilot").click();
-        await state("Reentry");
-        await state("Touchdown");
-        await state("Docked");
-        assert.equal(await text("port"), "Ashfall Outpost");
-        assert.equal(await text("speed"), "0");
-        assert.equal(await text("alt"), "0");
-        console.log(
-          "PASS manual takeover, in-space reroute, reentry and touchdown",
-        );
-        await dest.selectOption("new-york");
-        await button("Autopilot").click();
-        await state("Spaceflight");
-        await state("Docked");
-        assert.equal(await text("port"), "Hudson Terminal");
-        await dest.selectOption("new-york");
-        await button("Take off").click();
-        await state("In flight");
-        await p.waitForFunction(() =>
-          document.querySelector("#cue").textContent.startsWith("Street"),
-        );
-        await p.waitForFunction(
-          () => +document.querySelector("#range").textContent > 68,
-        );
-        await button("Brake").click();
-        await p.waitForFunction(
-          () => +document.getElementById("speed").textContent < 2,
-        );
-        assert.equal(await text("alt"), "29");
         await p.keyboard.press("l");
-        await state("Landing");
+        await region("Landing");
         await button("Cancel").click();
-        await state("In flight");
+        await region("Hover");
         await button("Land here").click();
-        await state("Landed");
-        assert.equal(await text("port"), "Street");
-        const spot = await text("range");
+        await region("Landed");
+        assert.match(await text("detail"), /42nd Street · Roadway/);
         await button("Take off").click();
-        await state("In flight");
-        assert.equal(await text("range"), spot);
-        assert.equal(await text("alt"), "14");
+        await region("Hover");
+        assert.match(await text("detail"), /14 m/);
         console.log(
-          "PASS New York avenue, landing cancellation, street landing and relaunch",
+          "PASS flyover, takeover, audio, pause, release to hover, street landing and relaunch",
         );
-        assert.ok(
-          +spot > 69 && +spot < 97,
-          "Unexpected street position " + spot,
-        );
-        await p.keyboard.down("ArrowUp");
-        await p.waitForFunction(
-          () => +document.getElementById("alt").textContent > 92,
-        );
-        await p.keyboard.up("ArrowUp");
-        await p.mouse.move(724, 480);
-        await p.mouse.down();
-        await p.mouse.move(833, 480);
-        await p.waitForFunction(
-          () => document.querySelector("#port").textContent === "Rooftop",
-        );
-        await p.waitForTimeout(740);
-        await p.mouse.up();
-        await button("Land here").click();
-        await state("Landed");
-        assert.equal(await text("port"), "Rooftop");
-        assert.equal(await text("alt"), "0");
+        await choose("Vesper");
+        await region("In orbit");
+        assert.equal(await text("name"), "Vesper");
+        await choose("Aurelia");
+        assert.equal(await text("name"), "Aurelia");
+        await region("Caldera Station");
         await button("Take off").click();
-        await state("In flight");
-        assert.equal(await text("alt"), "14");
+        await region("Hover");
+        await p.keyboard.down("ArrowDown");
+        await region("Caldera Station");
+        await p.keyboard.up("ArrowDown");
         console.log(
-          "PASS street climb, hover drag, rooftop landing and relaunch",
+          "PASS interplanetary flight, rerouting and manual touchdown",
         );
       } else if (touch) {
-        await dest.selectOption("aurelia");
-        await button("Take off").click();
-        await p.locator("#launch").waitFor();
-        const hud = await p.locator("#hud").boundingBox(),
-          pad = await p.locator("#touch").boundingBox();
-        assert.ok(pad.y + pad.height <= hud.y || hud.x + hud.width <= pad.x);
-        await p.locator("#launch").click();
-        await state("In flight");
-        const hold = async (n) => {
-          const b = await button(n).boundingBox();
-          await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-          await p.mouse.down();
-        };
-        for (const id of ["launch", "land", "assist"]) {
-          const rect = await p.locator("#" + id).boundingBox();
-          assert.ok(
-            rect.x >= 0 &&
-              rect.x + rect.width <= width &&
-              rect.y + rect.height <= height,
-          );
-        }
-        await hold("Climb");
+        await p.touchscreen.tap(width * 0.5, height * 0.48);
+        await region("Hover");
+        const climb = await button("Climb").boundingBox();
+        const descend = await button("Descend").boundingBox();
+        const land = await button("Land here").boundingBox();
+        assert.ok(
+          climb.y + climb.height < descend.y &&
+            descend.y + descend.height <= land.y,
+        );
+        await p.mouse.move(climb.x + 10, climb.y + 15);
+        const initial = await text("detail");
+        await p.mouse.down();
         await p.waitForFunction(
-          () => +document.getElementById("alt").textContent > 16,
+          (before) => document.querySelector("#detail").textContent !== before,
+          initial,
         );
         await p.mouse.up();
-        await hold("Descend");
-        await state("Touchdown");
+        await button("Land here").tap();
+        await region("Landed");
+        await button("Take off").tap();
+        await region("Hover");
+        await p.mouse.move(width * 0.5, height * 0.6);
+        await p.mouse.down();
+        await p.mouse.move(width * 0.5, height * 0.2);
+        await region("Free flight");
         await p.mouse.up();
-        await state("Docked");
-        assert.equal(await text("name"), "Aurelia");
+        await region("Hover");
       } else {
-        await button("Take off").click();
-        await state("In flight");
+        if (width === 3440) {
+          await button("Controls").click();
+          await button("Restart world tour").click();
+          await region("World tour");
+        }
         await p.keyboard.down("w");
-        await p.keyboard.down("ArrowUp");
-        await p.waitForFunction(
-          () => +document.getElementById("alt").textContent > 25,
-        );
+        await region("Free flight");
         await p.keyboard.up("w");
-        await p.keyboard.up("ArrowUp");
-        assert.ok(+(await text("speed")) > 25);
-        await p.keyboard.down("Space");
-        await p.waitForFunction(
-          () => +document.getElementById("speed").textContent < 4,
-        );
-        await p.keyboard.up("Space");
+        await region("Hover");
         await p.setViewportSize({ width: 1280, height: 720 });
         await p.waitForFunction(
           () => document.getElementById("view").width === 1280,
@@ -222,19 +173,15 @@ try {
       }
       await button("Exit fullscreen").click();
       await button("Fullscreen").waitFor();
-      assert.ok(
-        await p.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      );
       assert.deepEqual(errors, []);
       console.log(
         "PASS",
         width + " × " + height,
-        touch
-          ? "touch takeoff, hover and manual landing"
-          : "flight controls and fullscreen",
+        touch ? "touch steering and landing" : "flight controls and fullscreen",
       );
+    } catch (error) {
+      console.log(errors, await p.locator("footer").innerText());
+      throw error;
     } finally {
       await p.close();
     }
@@ -248,12 +195,13 @@ try {
   });
   await p.goto(url);
   await p.waitForFunction(
-    () => document.querySelector("#state").textContent === "Scenic view",
+    () => document.querySelector("#region").textContent === "Scenic view",
   );
-  await p.getByRole("button", { name: "Set course for Vesper" }).click();
+  await p.getByRole("button", { name: "Worlds" }).click();
+  await p.getByRole("button", { name: "Fly to Vesper" }).click();
   assert.equal(await p.locator("h1").textContent(), "Vesper");
-  assert.match(await p.locator("#description").textContent(), /WebGL 2/);
-  assert.ok(await p.locator("#launch").isDisabled());
+  assert.match(await p.locator("#detail").textContent(), /unavailable/);
+  assert.ok(await p.locator("#action").isHidden());
   await p.close();
   console.log("PASS scenic fallback");
 } finally {

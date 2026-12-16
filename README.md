@@ -1,28 +1,34 @@
 # Farshore Flight Atlas
 
-Fly the Vesperwing, an original alien survey craft, between three illustrated worlds with interactive 3D landing stations. Aurelia is a green-sky ocean planet with a capsule outpost. Hudson Terminal faces a fictionalized New York Harbor. Ashfall Outpost sits on Vesper, a volcanic moon.
+[Play Farshore](https://hazzsaeedharis.github.io/farshore-flight-atlas/) in a modern browser with WebGL 2. The opening flight follows 42nd Street from the Hudson through Midtown Manhattan. Leave it running to visit Vesper and Aurelia, then return to Earth. If your device prefers reduced motion, you start parked at Hudson Terminal. Use **?** to pause or restart the tour.
 
-[Open the flight atlas](https://hazzsaeedharis.github.io/farshore-flight-atlas/)
+## Flying
 
-## Flying between stations
+- Hold **W** or drag up to fly. Release to hover. Tap the scene or steer to take over from a guided flight. Sound starts on interaction. **M** or the speaker toggles sound.
+- Use **← →** or **A / D** to turn, **↑ ↓** to climb or descend, **Shift** to boost, **Q / E** for fine turns and **S** to back up slowly. Touch controls for height appear when you take over.
+- Hover and use a short drag or hold **Space + WASD** for small adjustments. Land when the green ring appears with **L**, **Land here** or by holding **↓**. Steer or press **L** again to cancel assisted landing. Take off with **Space**, **W** or **Take off**.
+- Open **Worlds** to fly to a destination. Choose your current world to return to its terminal. **P** toggles automatic travel. Distances between planets are compressed. Climb above 850 m for manual spaceflight, follow the bearing and descend over the destination.
 
-Start on Aurelia with New York straight ahead. Choose a destination from the menu or cards to set a course. Changing course preserves your position, heading and momentum. Travel takes place in a shared, compressed flight area. The distances, speeds and atmospheric transitions are tuned for short flights.
+## New York
 
-- Press **Space** or choose **Take off** to lift off vertically. Use **W / S** for throttle and hold **Shift** for full power.
-- Use **↑ / ↓** for pitch, **← / →** or **A / D** to bank and turn, and **Q / E** for fine rudder control. Release the controls to level off.
-- Climb past 380 m into space, follow the course arrow and descend toward the station. The arrow shows horizontal bearing. The target readout measures horizontal distance to the pad.
-- Press **Space** to brake into a hover. The camera rises and a green ring marks clear ground. Hold **↓** with level wings for manual descent, or press **L** for **Land here**. Press it again or steer to cancel. A station pad centers the craft on contact. Elsewhere the ship keeps its landing position and heading, then lifts into a hover on takeoff.
-- Press **P** or choose **Autopilot** to fly a guided route, including takeoff and landing. Steer or change throttle to take over. Opening **Controls** pauses flight.
-- On touchscreens use the arrows, throttle slider and **B** for braking. Drag to orbit and pinch to zoom while docked.
-- Sound starts with your first flight. Use **M** or the speaker button to mute or unmute. The browser remembers this setting. The engine responds to power, the wind fades in space and takeoff and touchdown have their own cues.
+Fly east from Hudson Terminal along 42nd Street. Turn left for Central Park and Upper Manhattan or right for Lower Manhattan. Distance from a terminal never forces liftoff or prevents landing. Choose a clear street, park, river or flat roof with space for the wings and landing gear. A wall or roof edge can block a landing.
 
-## Exploring New York
+The map uses local metre coordinates, rotated to follow 42nd Street. Manhattan has individual building outlines with simplified roofs and estimated setbacks. Other boroughs use lower-detail city blocks and selected taller buildings. Facades, lighting, the terminal and distant horizons are artistic interpretations. Street widths are approximate. Roads and bridges use flat geometry. This is a flight game, with no live map service.
 
-Press **P** at Caldera Station for a guided flight to Hudson Terminal. Once docked in New York, press **Space** and fly straight along the central avenue. Press **Space** again to stop at a cross street. Turn in place with **Q / E**. Hold **Space** and use **WASD**, or drag on the scene while hovering, to ease sideways or back up without changing heading. Climb above the towers to try a roof landing. Height measures the clearance beneath the ship during local flight.
+## Map sources and offline preparation
 
-The city has 60 towers on a compact waterfront grid. Every roof has room to touch down near the center. A clear street, open water, Vesper’s basalt plains and broad flat rock tops also support landings within 700 game metres of a station. Obstructions and roof edges need wing and landing gear clearance. The craft brakes at walls. Autopilot climbs out of the street and travels to a station.
+The bundled `src/nyc.bin` contains gzipped JSON. The browser builds the nearby city in 480 m tiles, using the same footprints for collisions and visible buildings. Source data comes from the City of New York via NYC Open Data. This independent project has no city affiliation.
 
-The craft, landing decks, terminals and nearby terrain are 3D geometry. The distant horizons use illustrated panoramas. New York is a scenic interpretation. A browser without WebGL 2 can still explore the three destination illustrations.
+To refresh the map, download the following GeoJSON exports into a temporary directory, keeping the listed filenames. With Python 3 and Shapely 2 installed, run `python scripts/city.py /path/to/exports` from the project root. Neither is required to build, deploy or play the game.
+
+| Filename | Source | Export filters and fields |
+| --- | --- | --- |
+| buildings.json | [NYC building footprints](https://data.cityofnewyork.us/d/5zhs-2jue) | bin < 2000000, the_geom, height_roof, bin |
+| outer.json | [NYC building footprints](https://data.cityofnewyork.us/d/5zhs-2jue) | bin >= 2000000 and height_roof > 145 ft, same fields |
+| boroughs.json | [Borough boundaries](https://data.cityofnewyork.us/d/gthc-hcne) | Five shoreline-clipped boroughs, the_geom and borocode |
+| roads.json | [Street centerline](https://data.cityofnewyork.us/d/inkn-q76z) | the_geom, rw_type, post_type |
+| parks.json | [Parks properties](https://data.cityofnewyork.us/d/enfh-gkve) | multipolygon, signname |
+| blocks.json | [2020 census blocks](https://data.cityofnewyork.us/d/wmsu-5muw) | the_geom, borocode |
 
 ## Local development
 

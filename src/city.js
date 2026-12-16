@@ -1,247 +1,300 @@
 import * as T from "three";
-import { block, cityBlocks, waterfront } from "./terrain.js";
+import { street, tileSize, tileKey, cityMap } from "./terrain.js";
+import mapURL from "./nyc.bin?url";
 
-// One repeat spans a whole block, including half the road on each side.
-function streetMap() {
+export async function loadCity() {
+  const response = await fetch(mapURL);
+  if (!response.ok) throw new Error("NYC map unavailable");
+  const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
+  return cityMap(await new Response(stream).json());
+}
+
+// A single atlas keeps glass, stone, brick, rooftops and roads in one draw per block.
+function atlas(rand) {
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 1024;
+  tile.width = 1024;
+  tile.height = 2048;
   const g = tile.getContext("2d");
-  g.fillStyle = "#252932";
-  g.fillRect(0, 0, 1024, 1024);
-  g.fillStyle = "#777878";
-  g.fillRect(136, 136, 752, 752);
-  g.fillStyle = "#52575c";
-  g.fillRect(141, 141, 742, 742);
-  for (let i = 0; i < 4; i++) {
-    g.fillStyle = "#d6a35c";
-    g.fillRect(168, 2, 688, 3);
-    g.fillStyle = "#adb0aa";
-    for (let x = 198; x < 840; x += 68) {
-      g.fillRect(x, 64, 32, 3);
-      g.fillRect(x, 119, 55, 2);
-    }
-    for (let y = 10; y < 122; y += 15) {
-      g.fillRect(120, y, 36, 8);
-      g.fillRect(868, y, 36, 8);
-    }
-    g.fillRect(162, 6, 4, 113);
-    g.fillStyle = "#343c46";
-    for (let x = 143; x < 884; x += 44) g.fillRect(x, 139, 1, 62);
-    g.translate(1024, 0);
-    g.rotate(Math.PI / 2);
+  function paint(x, y, w, h, color) {
+    g.fillStyle = color;
+    g.fillRect(x, y, w, h);
   }
-  // Worn asphalt, different from the smooth glass above the street.
-  let grain = 251;
-  for (let i = 0; i < 46000; i++) {
-    grain = Math.imul(grain, 16807) >>> 0;
-    g.fillStyle = i % 2 ? "#0c10191a" : "#d6d3bf0f";
-    g.fillRect(grain % 1024, (grain >>> 11) % 1024, 2, 2);
+  for (let style = 0; style < 6; style++) {
+    const wall = [
+      "#344558",
+      "#b9896d",
+      "#404855",
+      "#9ca1a1",
+      "#734640",
+      "#d2bda6",
+    ][style];
+    const glass = [
+      "#385b74",
+      "#252934",
+      "#284154",
+      "#526475",
+      "#302e36",
+      "#393b43",
+    ][style];
+    const w = [30, 19, 29, 25, 17, 21][style],
+      h = [27, 22, 22, 25, 20, 24][style];
+    const top = style * 256;
+    paint(0, top, 1024, 256, wall);
+    for (let y = top; y < top + 256; y += 32) {
+      const lit = 0.04 + rand() * 0.27;
+      paint(0, y, 1024, 3, "#14182199");
+      for (let x = 0; x < 1024; x += 32) {
+        const a = x + (32 - w) / 2;
+        const on = rand() < lit;
+        paint(
+          a,
+          y + 4,
+          w,
+          h,
+          on
+            ? ["#ffda95", "#ffc584", "#c4e6f4", "#efab60"][
+                Math.floor(rand() * 4)
+              ]
+            : glass,
+        );
+        paint(a, y + 4, w, 3 + rand() * 11, on ? "#52352c91" : "#12192366");
+        paint(a, y + 7, w, h - 4, rand() < 0.5 ? "#fff1c310" : "#09162633");
+        paint(x + 15, y + 4, 2, h, "#171f2566");
+        paint(a, y + 5, 2, h - 1, "#d4ebff55");
+      }
+    }
   }
+  paint(0, 1536, 1024, 256, "#59616a");
+  for (let i = 0; i < 32; i++) {
+    paint(32 * i, 1536, 1, 256, "#353c47");
+    paint(0, 1536 + 32 * i, 1024, 1, "#353c47");
+    if (i % 3 === 0) {
+      paint(i * 32 + 4, 1544, 55, 47, "#242b32");
+      paint(i * 32 + 2, 1540, 51, 46, "#939b9c");
+      for (let j = 0; j < 6; j++)
+        paint(i * 32 + 7, 1547 + j * 6, 39, 3, "#414952");
+    }
+  }
+  paint(0, 1792, 1024, 256, "#303642");
+  for (const s of [-1, 1]) {
+    paint(0, 1920 + s * 3, 1024, 2, "#fdb543");
+    paint(0, 1920 + s * 112, 1024, 3, "#dddace");
+    for (let k = 0; k < 8; k++) paint(k * 128, 1920 + s * 55, 53, 3, "#cfd3d1");
+  }
+  for (let k = 0; k < 14; k++) paint(16, 1800 + k * 18, 38, 10, "#ddddcc");
   const map = new T.CanvasTexture(tile);
-  map.wrapS = map.wrapT = T.RepeatWrapping;
-  map.repeat.set(waterfront.w / block, waterfront.d / block);
+  map.wrapS = T.RepeatWrapping;
   map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 4;
   return map;
 }
 
-function windows(rand, style) {
-  const tile = document.createElement("canvas");
-  tile.width = tile.height = 512;
-  const g = tile.getContext("2d");
-  g.fillStyle = ["#344558", "#785547", "#2a343b"][style];
-  g.fillRect(0, 0, 512, 512);
-  for (let y = 0; y < 512; y += 32) {
-    const lit = rand() * 0.54;
-    g.fillStyle = "#171e28";
-    g.fillRect(0, y, 512, 3);
-    for (let x = 0; x < 512; x += 32) {
-      const w = [29, 20, 26][style],
-        h = [26, 23, 20][style];
-      const a = x + (32 - w) / 2;
-      const on = rand() < lit;
-      g.fillStyle = (
-        on
-          ? ["#ffda95", "#ffc584", "#c4e6f4", "#efab60"]
-          : ["#243244", "#1e2939", "#263d54", "#192434"]
-      )[Math.floor(rand() * 4)];
-      g.fillRect(a, y + 4, w, h);
-      g.fillStyle = on ? "#52352c91" : "#12192366";
-      g.fillRect(a, y + 4, w, 3 + rand() * 9);
-      g.fillRect(x + 15, y + 4, 2, h);
-      g.fillStyle = "#9fbee12c";
-      g.fillRect(a, y + 5, 2, h - 1);
-    }
+function mesh(vertices, uv, colors, indices, material) {
+  const g = new T.BufferGeometry();
+  for (const [name, values, n] of [
+    ["position", vertices, 3],
+    ["uv", uv, 2],
+    ["color", colors, 3],
+  ])
+    if (values.length)
+      g.setAttribute(name, new T.Float32BufferAttribute(values, n));
+  g.setIndex(indices);
+  return new T.Mesh(g, material);
+}
+function face(p) {
+  const pts = [];
+  for (let i = 1; i < p.length; i += 2) pts.push(new T.Vector2(p[i], p[i + 1]));
+  return T.ShapeUtils.triangulateShape(pts, []);
+}
+function ground(outlines, y, material) {
+  const vertices = [],
+    indices = [];
+  for (const p of outlines) {
+    const first = vertices.length / 3;
+    for (let i = 1; i < p.length; i += 2) vertices.push(p[i], y, p[i + 1]);
+    for (const [a, b, c] of face(p))
+      indices.push(first + a, first + c, first + b);
   }
-  const map = new T.CanvasTexture(tile);
-  map.colorSpace = T.SRGBColorSpace;
-  map.wrapT = T.RepeatWrapping;
-  map.anisotropy = 4;
-  return new T.MeshStandardMaterial({
-    map,
-    emissiveMap: map,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.65,
-    roughness: style === 1 ? 0.71 : 0.34,
-    metalness: style === 1 ? 0.12 : 0.56,
-  });
+  return mesh(vertices, [], [], indices, material);
 }
 
-export function buildCity(box, rand, barriers, black, steel, light) {
-  const { w, d, top, z } = waterfront;
-  const streets = new T.MeshStandardMaterial({
-    map: streetMap(),
-    roughness: 0.7,
-  });
-  const styles = [0, 1, 2].map((i) => windows(rand, i));
-  const roofs = new T.MeshStandardMaterial({
-    color: 0x48515a,
-    metalness: 0.35,
-  });
-  const rim = new T.MeshStandardMaterial({ color: 0x88939c });
-  const red = new T.MeshBasicMaterial({ color: 0xff5436, toneMapped: false });
-  box(0, top - 2.5, z, w, 4.9, d, black);
-  box(0, top - 0.05, z, w, 0.1, d, streets);
-  for (let i = -16; i <= 16; i++) {
-    box(i * 20, top - 2, -49.9, 1, 4, 1, steel);
-    box(i * 20, top - 0.5, -49.3, 0.84, 0.15, 0.15, light);
+function block(tile, material, far, shadow) {
+  const v = [],
+    uv = [],
+    colors = [],
+    ix = [],
+    shadows = [],
+    shadowIx = [];
+  function vertex(x, y, z, u, style, t, shade) {
+    v.push(x, street + y, z);
+    uv.push(u, 1 - (style + 0.01 + t * 0.98) / 8);
+    colors.push(shade, shade, shade);
   }
-  const towers = cityBlocks();
-  barriers.push(...towers);
-  for (const b of towers) {
-    const { x, z, w, d } = b;
-    const h = b.top - top;
-    const style = Math.floor(rand() * 3);
-    const tower = box(x, top + h / 2 - 0.2, z, w, h - 0.4, d, styles[style]);
-    // Keep floor heights constant across short offices and tall towers.
-    const uv = tower.geometry.attributes.uv;
-    for (let i = 0; i < uv.count; i++)
-      uv.setY(i, (uv.getY(i) * Math.round(h / 3.5)) / 16);
-    // Setbacks and darker bases give neighbouring towers distinct silhouettes.
-    if (h > 62) {
-      const lower = Math.floor(h * (0.23 + rand() * 0.32));
-      const podium = box(
-        x,
-        top + lower / 2,
-        z,
-        w + 1.8,
-        lower,
-        d + 1.8,
-        styles[(style + 1) % 3],
-      );
-      const puv = podium.geometry.attributes.uv;
-      for (let i = 0; i < puv.count; i++)
-        puv.setY(i, (puv.getY(i) * Math.round(lower / 3.5)) / 16);
-      box(x, top + lower, z, w + 2.1, 0.33, d + 2.1, rim);
-    }
-    box(x, b.top - 0.25, z, w + 0.32, 0.5, d + 0.32, roofs);
-    box(x, top + 0.38, z, w + 0.45, 0.76, d + 0.45, black);
-    box(x, top + 4.4, z, w + 0.6, 0.43, d + 0.6, steel);
-    if (style === 0) {
-      for (let y = top + 18; y < b.top - 2; y += 18)
-        box(x, y, z, w + 0.44, 0.34, d + 0.44, steel);
-    }
-    for (const sign of [-1, 1]) {
-      box(x + sign * (w / 2 - 0.3), b.top + 0.08, z, 0.4, 0.16, d, rim);
-      box(x, b.top + 0.08, z + sign * (d / 2 - 0.3), w, 0.16, 0.4, rim);
-      box(
-        x + sign * (w / 2 - 0.5),
-        b.top + 0.33,
-        z + d / 2 - 0.5,
-        0.36,
-        0.5,
-        0.36,
-        red,
-      );
-      box(x + sign * (w / 2 - 0.5), b.top + 0.15, z - 5, 0.38, 0.3, 5, light);
-      const lip = h > 62 ? 0.9 : 0;
-      for (const end of [-1, 1]) {
-        box(
-          x + sign * (w / 2 - 0.18),
-          top + h / 2,
-          z + end * (d / 2 - 0.18),
-          0.88,
-          h - 0.4,
-          0.88,
-          steel,
-        );
-        box(
-          x + sign * (w / 2 + 0.24 + lip),
-          top + 1.6,
-          z + end * d * 0.23,
-          0.24,
-          3.2,
-          d * 0.31,
-          black,
-        );
-        box(
-          x + sign * (w / 2 + 0.42 + lip),
-          top + 3,
-          z + end * d * 0.23,
-          0.14,
-          0.12,
-          d * 0.31,
-          light,
-        );
-      }
-      // Illuminated shop fronts face the cross streets.
-      for (let j = -2; j <= 2; j++) {
-        const front = z + sign * (d / 2 + 0.12 + lip);
-        box(x + j * 5.7, top + 1.8, front, 5.48, 3.6, 0.24, black);
-        const pane = box(
-          x + j * 5.7,
-          top + 1.85,
-          front + sign * 0.15,
-          5.1,
-          2.95,
-          0.1,
-          styles[(style + 1) % 3],
-        );
-        const glass = pane.geometry.attributes.uv;
-        const row = Math.floor(rand() * 16);
-        for (let i = 0; i < glass.count; i++)
-          glass.setXY(
-            i,
-            (glass.getX(i) * 3 + 6 + j * 2) / 16,
-            (row + glass.getY(i)) / 16,
-          );
-        box(
-          x + j * 5.7,
-          top + 3.45,
-          front + sign * 0.32,
-          5.3,
-          0.16,
-          0.6,
-          light,
-        );
-      }
-      box(
-        x,
-        top + 4,
-        z + sign * (d / 2 + 0.1 + lip),
-        w * 0.66,
-        0.14,
-        0.12,
-        light,
-      );
-    }
-    if ((h + Math.floor(x / block)) % 3 !== 0) {
-      for (const side of [-1, 1]) {
-        for (let i = 0; i < 5; i++)
-          box(x - 8 + i * 4, b.top + 0.04, z + side * 7, 3.85, 0.08, 6, black);
-        box(x + side * 11, b.top + 0.08, z, 0.4, 0.16, 21, rim);
-      }
-      continue;
-    }
-    for (const side of [-1, 1]) {
-      box(x + side * 9, b.top + 0.025, z, 0.18, 0.05, 18, rim);
-      box(x, b.top + 0.025, z + side * 9, 18, 0.05, 0.18, rim);
-      box(x + side * 3, b.top + 0.025, z, 0.85, 0.05, 9, rim);
-    }
-    box(x, b.top + 0.025, z, 5.2, 0.05, 0.85, rim);
+  function quad() {
+    const n = v.length / 3;
+    ix.push(n, n + 1, n + 2, n, n + 2, n + 3);
   }
-  return () => {
-    streets.map.dispose();
-    for (const style of styles) style.map.dispose();
-  };
+  for (const p of tile.roofs) {
+    const height = p[0];
+    if (far && height < (far === 1 ? 12 : 68)) continue;
+    const seed = Math.abs(p[1] * 757 + p[2] * 173);
+    const style = height > 68 ? [0, 2, 3, 0, 5][seed % 5] : seed % 6;
+    const tint = 0.49 + (seed % 29) / 45;
+    const first = v.length / 3;
+    let north = Infinity,
+      south = -Infinity;
+    for (let i = 2; i < p.length; i += 2) {
+      north = Math.min(north, p[i]);
+      south = Math.max(south, p[i]);
+    }
+    for (let i = 1; i < p.length; i += 2)
+      vertex(
+        p[i],
+        height,
+        p[i + 1],
+        p[i] / 53,
+        6,
+        (p[i + 1] - north) / Math.max(1, south - north),
+        tint * 0.8,
+      );
+    for (const [a, b, c] of face(p)) ix.push(first + a, first + c, first + b);
+    for (let i = 1, j = p.length - 2; i < p.length; j = i, i += 2) {
+      const x = p[j],
+        z = p[j + 1],
+        X = p[i],
+        Z = p[i + 1],
+        dx = X - x,
+        dz = Z - z;
+      const len = Math.hypot(dx, dz);
+      if (!len) continue;
+      if (!far) {
+        const h = Math.min(height, 130) * 0.85,
+          n = shadows.length / 3,
+          level = street + 0.19;
+        shadows.push(
+          x,
+          level,
+          z,
+          X,
+          level,
+          Z,
+          X + h,
+          level,
+          Z - h,
+          x + h,
+          level,
+          z - h,
+        );
+        shadowIx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      }
+      const end = Math.max(1, Math.round(len / 2.5)) / 32;
+      const light =
+        tint * (0.4 + 0.81 * Math.max(0, (dx * 0.82 + dz * 0.55) / len));
+      const floors = Math.max(1, Math.round(height / 3.45));
+      const step = far === 2 ? floors : 8;
+      for (let f = 0; f < floors; f += step) {
+        const next = Math.min(f + step, floors);
+        const low = (f * height) / floors,
+          high = (next * height) / floors;
+        const dark = light * (0.42 + 0.75 * Math.min(1, low / 65));
+        const bright = light * (0.42 + 0.75 * Math.min(1, high / 65));
+        const start = far === 2 ? 0 : 1 - (next - f) / 8;
+        quad();
+        vertex(x, low, z, 0, style, 1, dark);
+        vertex(X, low, Z, end, style, 1, dark);
+        vertex(X, high, Z, end, style, start, bright);
+        vertex(x, high, z, 0, style, start, bright);
+      }
+    }
+  }
+  if (far < 2)
+    for (const p of tile.roads) {
+      for (let i = 3; i < p.length; i += 2) {
+        const x = p[i - 2],
+          z = p[i - 1],
+          X = p[i],
+          Z = p[i + 1],
+          dx = X - x,
+          dz = Z - z;
+        const len = Math.hypot(dx, dz);
+        if (!len) continue;
+        const a = ((dz / len) * p[0]) / 2,
+          b = ((-dx / len) * p[0]) / 2;
+        const repeats = Math.max(1, Math.round(len / 75));
+        quad();
+        vertex(x + a, 0.16, z + b, 0, 7, 0, 1);
+        vertex(x - a, 0.16, z - b, 0, 7, 1, 1);
+        vertex(X - a, 0.16, Z - b, repeats, 7, 1, 1);
+        vertex(X + a, 0.16, Z + b, repeats, 7, 0, 1);
+      }
+    }
+  const buildings = mesh(v, uv, colors, ix, material);
+  if (shadows.length) buildings.add(mesh(shadows, [], [], shadowIx, shadow));
+  return buildings;
+}
+
+export function buildCity(root, rand, city) {
+  const surface = (color) =>
+    new T.MeshBasicMaterial({ color, side: T.DoubleSide });
+  const stone = surface(0x545967),
+    green = surface(0x354f38);
+  const shadow = new T.MeshBasicMaterial({
+    color: 0x111828,
+    side: T.DoubleSide,
+    transparent: true,
+    opacity: 0.46,
+    depthFunc: T.LessDepth,
+  });
+  shadow.forceSinglePass = true;
+  const buildings = new T.MeshBasicMaterial({
+    map: atlas(rand),
+    vertexColors: true,
+    side: T.DoubleSide,
+  });
+  root.add(
+    ground(city.land, street, stone),
+    ground(city.parks, street + 0.08, green),
+  );
+  const active = new Map();
+  let lastX, lastZ;
+  function update(x, z, opacity) {
+    shadow.opacity = 0.46 * opacity;
+    for (const mat of [stone, green, buildings]) {
+      mat.transparent = opacity < 1;
+      mat.opacity = opacity;
+    }
+    const a = Math.floor(x / tileSize),
+      b = Math.floor(z / tileSize);
+    if (a === lastX && b === lastZ) return;
+    lastX = a;
+    lastZ = b;
+    const keep = new Set();
+    for (let i = -6; i <= 6; i++)
+      for (let j = -6; j <= 6; j++) {
+        const dist = Math.max(Math.abs(i), Math.abs(j));
+        const far = dist <= 2 ? 0 : dist <= 4 ? 1 : 2;
+        const k = tileKey(a + i, b + j),
+          tile = city.tiles.get(k);
+        if (!tile || (!tile.roofs.length && (!tile.roads.length || far === 2)))
+          continue;
+        const key = 3 * k + far;
+        keep.add(key);
+        if (!active.has(key)) {
+          const part = block(tile, buildings, far, shadow);
+          if (!part.geometry.index.count) {
+            part.geometry.dispose();
+            continue;
+          }
+          root.add(part);
+          active.set(key, part);
+        }
+      }
+    for (const [key, part] of active)
+      if (!keep.has(key)) {
+        root.remove(part);
+        part.traverse((o) => o.geometry.dispose());
+        active.delete(key);
+      }
+  }
+  return { update, dispose: () => buildings.map.dispose() };
 }
