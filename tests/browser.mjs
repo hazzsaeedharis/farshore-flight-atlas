@@ -117,6 +117,11 @@ try {
         await choose("Vesper");
         await region("In orbit");
         assert.equal(await text("name"), "Vesper");
+        await p.keyboard.down("ArrowUp");
+        await p.waitForTimeout(2100);
+        await p.keyboard.up("ArrowUp");
+        assert.equal(await text("region"), "In orbit");
+        assert.equal(await button("Central Park").count(), 0);
         await choose("Aurelia");
         assert.equal(await text("name"), "Aurelia");
         await region("Caldera Station");
@@ -138,6 +143,23 @@ try {
           "PASS interplanetary flight, rerouting and manual touchdown",
         );
       } else if (touch) {
+        await button("Worlds").tap();
+        for (const name of [
+          "Statue of Liberty",
+          "Brooklyn Bridge",
+          "Central Park",
+        ]) {
+          const target = button(name);
+          await target.scrollIntoViewIfNeeded();
+          const rect = await target.boundingBox();
+          assert.ok(
+            rect.x >= 0 &&
+              rect.x + rect.width <= width &&
+              rect.y >= 0 &&
+              rect.y + rect.height <= height,
+          );
+        }
+        await button("Close worlds").tap();
         await p.touchscreen.tap(width * 0.5, height * 0.48);
         await region("Hover");
         const climb = await button("Climb").boundingBox();

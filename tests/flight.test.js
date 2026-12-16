@@ -9,6 +9,7 @@ import {
   assist,
   step,
   sites,
+  sights,
   range,
   nearest,
   bearing,
@@ -29,6 +30,9 @@ const city = [];
 city.city = cityMap(
   JSON.parse(
     gunzipSync(readFileSync(new URL("../src/nyc.bin", import.meta.url))),
+  ),
+  JSON.parse(
+    gunzipSync(readFileSync(new URL("../src/park.bin", import.meta.url))),
   ),
 );
 const ny = sites[1];
@@ -172,7 +176,8 @@ test("fly between towers, land in the street and lift off from the same spot", (
 test("clear locations across the five boroughs support landing and relaunch in place", () => {
   for (const [x, z, place, kind] of [
     [0, -1230, "42nd Street", "Street"],
-    [-3100, -1600, "Central Park", "Park"],
+    [-3061, -1620, "Central Park", "Water"],
+    [-3310, -1610, "Central Park", "Park"],
     [-13250, 150, "Upper Manhattan", "Street"],
     [5931, -4400, "Brooklyn", "Park"],
     [15685, -400, "Staten Island", "Rooftop"],
@@ -366,4 +371,71 @@ test("the return to the Hudson descends progressively instead of diving over the
     assert.ok(approach);
     assert.equal(f.phase, "docked");
   }
+});
+
+test("taking over and diving early on a Vesper transfer never reenters New York", () => {
+  for (const fps of [13, 60]) {
+    const f = flyover();
+    travel(f, sites[2]);
+    for (let i = 0; i < fps * 20 && f.phase !== "space"; i++)
+      step(f, new Set(), 1 / fps, city);
+    assert.equal(f.phase, "space");
+    for (let i = 0; i < fps * 3; i++) step(f, new Set(["down"]), 1 / fps, city);
+    assert.equal(f.phase, "space");
+    for (let i = 0; i < fps * 30 && f.phase === "space"; i++)
+      step(f, new Set(["faster", "down"]), 1 / fps, f.local === ny ? city : []);
+    assert.equal(f.phase, "atmosphere");
+    assert.equal(f.local, sites[2]);
+    assert.ok(!f.auto);
+    assist(f);
+    advance(f, 35);
+    assert.equal(f.phase, "docked");
+    assert.equal(f.local, sites[2]);
+  }
+});
+
+test("flyovers clear the skyline, face each sight and can depart directly for Vesper", () => {
+  for (const sight of sights) {
+    const f = flyover();
+    travel(f, ny, sight);
+    for (let i = 0; i < 80 * 20 && !f.arrived; i++) {
+      step(f, new Set(), 1 / 20, city);
+      assert.equal(f.local, ny);
+      assert.ok(!f.blocked);
+    }
+    assert.ok(f.arrived, sight.name);
+    assert.equal(district(city.city, f.x, f.z - ny.z), sight.name);
+    assert.ok(Math.cos(f.yaw - sight.yaw) > 0.99);
+    assert.ok(Math.abs(f.y - sight.y) < 1);
+    travel(f, sites[2]);
+    for (let i = 0; i < 85 * 20 && f.phase !== "docked"; i++)
+      step(f, new Set(), 1 / 20, f.local === ny ? city : []);
+    assert.equal(f.phase, "docked");
+    assert.equal(f.local, sites[2]);
+  }
+});
+test("trees, the statue and bridge cables block landing", () => {
+  const [x, z] = city.city.trees;
+  for (const [a, b] of [
+    [x, z],
+    [8845, -824],
+    [5255, -3434],
+  ]) {
+    const floor = surfaceAt(ny, a, b, city);
+    assert.ok(floor.top > street);
+    assert.equal(floor.kind, null);
+  }
+});
+
+test("the atmospheric climb survives manual takeover, but turning back allows a return", () => {
+  const f = flyover();
+  travel(f, sites[2]);
+  for (let i = 0; i < 600 && f.phase !== "atmosphere"; i++)
+    step(f, new Set(), 1 / 30, city);
+  advance(f, 5, "down", "faster");
+  assert.equal(f.phase, "space");
+  advance(f, 3.8, "yawRight", "brake");
+  advance(f, 8, "down");
+  assert.equal(f.phase, "flying");
+  assert.equal(f.local, ny);
 });

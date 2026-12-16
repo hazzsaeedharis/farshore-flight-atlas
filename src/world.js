@@ -14,6 +14,7 @@ function sky(site) {
     skyMaps.set(site.id, tex);
   }
   const m = new T.ShaderMaterial({
+    defines: site.id === "vesper" ? { VESPER: 1 } : {},
     side: T.BackSide,
     transparent: true,
     depthWrite: false,
@@ -40,6 +41,9 @@ function sky(site) {
     float layer=space+space*(1.-space)*d.y*.76;
     float limb=exp(-5.*abs(d.y+.3*space));
     vec3 air=zenith*.46+vec3(.11,.33,.68)*limb;
+    #ifdef VESPER
+      air=zenith*vec3(.82,.32,.13)+vec3(.94,.21,.045)*limb;
+    #endif
     c=mix(c,air,smoothstep(.1,.77,layer));
     gl_FragColor=vec4(c,1.-smoothstep(.19,1.,layer));
     #include <colorspace_fragment>
@@ -394,7 +398,7 @@ export function world(site, city) {
   let skyline;
   if (site.id === "new-york") {
     barriers.city = city;
-    skyline = buildCity(root, rand, city, sharedGlow);
+    skyline = buildCity(root, rand, city, sharedGlow, base.material);
   } else
     for (let i = 0; i < 65; i++) {
       const a = rand() * Math.PI * 2,

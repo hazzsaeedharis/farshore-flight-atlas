@@ -7,23 +7,7 @@ export function crown([height, x, z], material) {
   const chrysler = height === 319 && x === -43 && z === -2572;
   const trade = height === 541 && x === 5251 && z === -1858;
   if (!empire && !chrysler && !trade) return;
-  const positions = [],
-    colors = [],
-    tint = new T.Color();
-  function add(g, color) {
-    const p = g.attributes.position;
-    tint.setHex(color);
-    for (let i = 0; i < g.index.count; i++) {
-      const n = g.index.getX(i);
-      positions.push(p.getX(n), p.getY(n), p.getZ(n));
-      const shade = 0.8 + 0.2 * g.attributes.normal.getX(n);
-      colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
-    }
-    g.dispose();
-  }
-  function box(x, y, z, w, h, d, c) {
-    add(new T.BoxGeometry(w, h, d).translate(x, y, z), c);
-  }
+  const { add, box, mesh } = masonry(material);
   function mast(from, r, color) {
     const h = height - from;
     add(
@@ -137,10 +121,7 @@ export function crown([height, x, z], material) {
       );
     mast(435, 2, 0x66cbff);
   }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  const result = new T.Mesh(geo, material);
+  const result = mesh();
   result.position.set(
     empire ? 685 : chrysler ? -46 : 5253,
     street,
@@ -149,81 +130,30 @@ export function crown([height, x, z], material) {
   return result;
 }
 
-// A flat canopy keeps the whole park available for landings.
-export function centralPark(root, rand) {
-  const c = document.createElement("canvas");
-  c.width = 2048;
-  c.height = 512;
-  const g = c.getContext("2d");
-  g.scale(2048 / 3980, 512 / 802);
-  g.fillStyle = "#153531";
-  g.fillRect(0, 0, 3980, 802);
-  function oval(x, z, w, d, color) {
-    g.fillStyle = color;
-    g.beginPath();
-    g.ellipse(x, z, w, d, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  for (let i = 0; i < 11500; i++) {
-    const x = rand() * 3980,
-      z = rand() * 802,
-      r = 5 + rand() * 13;
-    oval(x + 3, z + 7, r, r, "#071f28");
-    oval(x, z, r, r, ["#21513d", "#193d37", "#294c39", "#183e3b"][i % 4]);
-  }
-  // The long axis runs from 110th to 59th Street.
-  for (const [x, z, w, d] of [
-    [2140, 393, 175, 131],
-    [3310, 280, 206, 113],
-    [785, 320, 128, 95],
-  ]) {
-    oval(x, z, w, d, "#2c573b");
-    oval(x, z, w - 8, d - 8, "#28503a");
-  }
-  for (const z of [178, 602]) {
-    g.strokeStyle = "#b3976c";
-    g.lineWidth = 4;
-    g.beginPath();
-    for (let x = 0; x < 3980; x += 8) {
-      const path = z + Math.sin(x * 0.012) * 52 + Math.sin(x * 0.026) * 24;
-      g.lineTo(x, path);
-      if (x % 48 === 0) {
-        g.fillStyle = "#ffe7a4";
-        g.fillRect(x, path - 4, 6, 8);
-      }
+export function masonry(material) {
+  const positions = [],
+    colors = [],
+    tint = new T.Color();
+  function add(g, color) {
+    const p = g.attributes.position;
+    tint.setHex(color);
+    for (let i = 0; i < (g.index?.count ?? p.count); i++) {
+      const n = g.index ? g.index.getX(i) : i;
+      positions.push(p.getX(n), p.getY(n), p.getZ(n));
+      const shade = 0.8 + 0.2 * g.attributes.normal.getX(n);
+      colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
     }
-    g.stroke();
+    g.dispose();
   }
-  for (const [x, z, w, d] of [
-    [1390, 378, 350, 291],
-    [2640, 359, 165, 87],
-    [2700, 290, 105, 82],
-    [161, 651, 128, 83],
-    [3875, 635, 100, 60],
-  ]) {
-    oval(x, z, w, d, "#9f9471");
-    oval(x, z, w - 6, d - 6, "#112441");
-    for (let j = 0; j < 620; j++) {
-      const a = rand() * Math.PI * 2,
-        r = rand() ** 0.5;
-      g.fillStyle = "#599bd43a";
-      g.fillRect(
-        x + Math.sin(a) * (w - 15) * r,
-        z + Math.cos(a) * (d - 15) * r,
-        9,
-        2,
-      );
-    }
+  function box(x, y, z, w, h, d, c) {
+    add(new T.BoxGeometry(w, h, d).translate(x, y, z), c);
   }
-  const map = new T.CanvasTexture(c);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  const park = new T.Mesh(
-    new T.PlaneGeometry(3980, 802),
-    new T.MeshBasicMaterial({ map, toneMapped: false }),
-  );
-  park.rotation.x = -Math.PI / 2;
-  park.position.set(-3450, street + 0.115, -1635);
-  root.add(park);
-  return park;
+  function mesh() {
+    const geo = new T.BufferGeometry();
+    geo.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+    const result = new T.Mesh(geo, material);
+    return result;
+  }
+  return { add, box, mesh };
 }

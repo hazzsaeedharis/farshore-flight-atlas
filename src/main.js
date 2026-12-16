@@ -1,6 +1,6 @@
 import "./style.css";
 import { flightAudio } from "./audio.js";
-import { sites, bearing, range } from "./flight.js";
+import { sites, sights, bearing, range, approachRadius } from "./flight.js";
 const $ = (id) => document.getElementById(id);
 const sound = flightAudio($("sound"));
 const guide = $("guide"),
@@ -83,7 +83,8 @@ function telemetry(f, local) {
       : Math.abs(angle) < 5
         ? "Ahead"
         : Math.abs(angle) + "° " + (angle > 0 ? "right" : "left");
-  const place = orbit ? target.name : local.name;
+  const place = phase === "space" ? target.name : local.name;
+  $("sights").hidden = !city || fallback;
   text("name", place);
   const state = {
     launching: "Taking off",
@@ -103,7 +104,19 @@ function telemetry(f, local) {
   };
   text("region", state[phase]);
   let detail = spot + (surface ? " · " + surface : "");
-  if (orbit) detail = route + " · " + Math.round(distance) + " m";
+  if (phase === "atmosphere")
+    detail =
+      f.climb > 0
+        ? "Leaving " + local.name + (f.transit ? " · To " + target.name : "")
+        : "Descending to " + local.name;
+  else if (orbit)
+    detail =
+      route +
+      " · " +
+      Math.round(distance) +
+      " m" +
+      (distance <= approachRadius ? " · Descend" : "");
+  else if (f.viewpoint) detail = "Flying to " + f.viewpoint.name;
   else if (docked && f.surface === "Pad") detail = "Ready for takeoff";
   else if (f.auto)
     detail = (city ? spot + " · " : "") + "Flying to " + target.name;
@@ -123,11 +136,20 @@ function telemetry(f, local) {
   $("touch").hidden = guided || docked || phase === "touchdown";
   $("worlds").disabled = phase === "touchdown";
   let hint = "";
-  if (guided) hint = touch ? "Tap to fly" : "Press W or drag to fly";
+  if (guided)
+    hint = orbit
+      ? touch
+        ? "Tap to take over"
+        : "Steer to take over"
+      : touch
+        ? "Tap to fly"
+        : "Press W or drag to fly";
+  else if (phase === "space" && f.transit && f.speed < 20)
+    hint = touch ? "Drag up to continue" : "W to continue · P for autopilot";
   else if (docked) hint = "Drag to look around";
   else if (f.blocked) hint = "Climb to clear the obstacle";
   else if (!f.surface && f.speed < 6 && flying)
-    hint = "Move away from the edge";
+    hint = "Find a clear landing spot";
   else if (!f.landing && flying && f.speed < 3)
     hint = touch ? "Drag up to fly" : "W to fly · ↓ climb · ↑ descend";
   text("hint", hint);
@@ -175,6 +197,7 @@ function scenic(site) {
 }
 function failure() {
   fallback = true;
+  $("sights").hidden = true;
   for (const id of ["view", "sound", "action", "touch", "help", "hint"])
     $(id).hidden = true;
   $("worlds").disabled = false;
@@ -202,6 +225,17 @@ for (const site of [sites[1], sites[2], sites[0]]) {
     canvas.focus({ preventScroll: true });
   };
   $("cards").append(button);
+}
+for (const sight of sights) {
+  const button = document.createElement("button");
+  button.textContent = sight.name;
+  button.onclick = () => {
+    picker.close();
+    sound.start();
+    viewer.go(sites[1], sight);
+    canvas.focus({ preventScroll: true });
+  };
+  $("sights").append(button);
 }
 $("worlds").disabled = $("tour").disabled = true;
 try {

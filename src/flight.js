@@ -41,8 +41,29 @@ export const sites = [
   },
 ];
 
+// Viewpoints use the same local coordinates as the New York terrain.
+export const sights = [
+  {
+    name: "Statue of Liberty",
+    x: 8896,
+    z: -989,
+    y: 48,
+    yaw: 3.1,
+    portraitYaw: 2.91,
+  },
+  {
+    name: "Brooklyn Bridge",
+    x: 5600,
+    z: -3710,
+    y: 85,
+    yaw: 2.06,
+    portraitYaw: 2.37,
+  },
+  { name: "Central Park", x: -2740, z: -1402, y: 84, yaw: -1.17 },
+];
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+export const approachRadius = 1550;
 export const range = (f, site) => Math.hypot(site.x - f.x, site.z - f.z);
 export const bearing = (f, site) => {
   const angle = Math.atan2(f.x - site.x, f.z - site.z) - f.yaw;
@@ -50,7 +71,7 @@ export const bearing = (f, site) => {
 };
 export function nearest(f) {
   // Overlapping surface maps can only exchange ships in space.
-  if (f.y < 850) return f.local;
+  if (f.y < 850 || f.transit) return f.local;
   return sites.reduce((a, b) => (range(f, a) < range(f, b) ? a : b));
 }
 export function vacuum(f) {
@@ -79,6 +100,9 @@ export function parked(site = sites[0]) {
     blocked: false,
     trimX: 0,
     trimZ: 0,
+    transit: false,
+    viewpoint: null,
+    arrived: null,
     target: sites[(sites.indexOf(site) + 1) % sites.length],
   };
 }
@@ -108,11 +132,16 @@ export function flyover() {
 export function takeControl(f) {
   f.auto = f.tour = f.landing = false;
   f.wait = 0;
+  f.viewpoint = null;
+  f.arrived = null;
 }
-export function travel(f, site) {
+export function travel(f, site, sight) {
   takeControl(f);
   f.target = site;
-  if (f.phase === "docked" && site === f.local && f.surface === "Pad") return;
+  if (sight && f.local === sites[1] && site === f.local) {
+    f.viewpoint = { ...sight, z: sight.z + site.z };
+  } else if (f.phase === "docked" && site === f.local && f.surface === "Pad")
+    return;
   assist(f);
 }
 export function assist(f) {
@@ -120,9 +149,12 @@ export function assist(f) {
   if (f.phase === "docked") launch(f);
   f.landing = false;
   f.auto = !f.auto;
+  if (f.auto) f.transit = f.local !== f.target || f.phase === "space";
 }
 export function land(f) {
   if (f.phase !== "flying" || !f.surface) return;
+  f.viewpoint = null;
+  f.arrived = null;
   f.landing = !f.landing;
   f.auto = f.tour = false;
   f.throttle = 0;
@@ -151,7 +183,8 @@ export function step(f, keys, seconds, barriers = []) {
     }
     return;
   }
-  const dist = range(f, f.target);
+  const view = f.viewpoint;
+  const dist = range(f, view || f.target);
   const space = vacuum(f);
   const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
   if (f.tour && !f.auto && f.z < local.z - 2350 && f.speed < 2) assist(f);
@@ -183,6 +216,29 @@ export function step(f, keys, seconds, barriers = []) {
     f.throttle = speed / maxSpeed;
     const altitude = 1 + 22 * square + Math.max(0, 220 - east) * 0.17;
     vertical = clamp((altitude - f.y) * 2, -16, 11);
+  } else if (f.auto && view) {
+    // Clear the skyline first, then descend vertically at the chosen vantage point.
+    const close = dist < 2;
+    const dy = (close ? view.y : 558) - f.y;
+    const angle = close ? view.yaw - f.yaw : bearing(f, view);
+    const error = Math.atan2(Math.sin(angle), Math.cos(angle));
+    turn = -clamp(error * 2.6, -1.1, 1.1);
+    vertical = clamp(dy * 1.35, -92, 96);
+    speed = close
+      ? 0
+      : Math.min(290, Math.sqrt(dist * 72), dist * 0.95) *
+        Math.max(0, Math.cos(error)) ** 4 *
+        clamp((f.y - 520) / 32, 0, 1);
+    f.throttle = Math.min(1, speed / maxSpeed);
+    if (
+      close &&
+      Math.abs(dy) < 0.3 &&
+      Math.abs(error) < 0.01 &&
+      f.speed < 0.25
+    ) {
+      takeControl(f);
+      f.arrived = view;
+    }
   } else if (f.auto) {
     const error = dist > 1.6 ? bearing(f, f.target) : 0;
     const course = clamp(error * 2.7, -1.15, 1.15);
@@ -194,7 +250,7 @@ export function step(f, keys, seconds, barriers = []) {
       Math.max(0, Math.cos(error)) ** 3;
     if (dist < 1.6) speed = 0;
     // Climb out of a street or valley before crossing a nearby wall.
-    const departure = local !== f.target;
+    const departure = local !== f.target || f.transit;
     const approach = !departure && dist > 34;
     // The last 750 m around Hudson Terminal are clear above 210 m.
     const clearance =
@@ -279,6 +335,11 @@ export function step(f, keys, seconds, barriers = []) {
     f.throttle = 0;
     f.trimX = f.trimZ = 0;
   }
+  // Finish the atmospheric climb if the pilot takes over with the globe already in view.
+  if (!f.auto && f.transit && f.phase === "atmosphere") {
+    if (Math.abs(bearing(f, f.target)) > Math.PI / 2) f.transit = false;
+    else vertical = 105;
+  }
   if (vertical === undefined) {
     const hover = 1 - clamp(f.speed / 25, 0, 1);
     const descent =
@@ -313,6 +374,7 @@ export function step(f, keys, seconds, barriers = []) {
       z: f.z - local.z,
       angle: Math.atan2(Math.sin(f.yaw), Math.cos(f.yaw)),
     };
+    f.transit = false;
     f.phase = "touchdown";
     f.y = ground.top;
     f.progress = f.speed = f.pitch = f.bank = f.climb = f.throttle = 0;
@@ -320,8 +382,25 @@ export function step(f, keys, seconds, barriers = []) {
     f.landing = f.auto = false;
     return;
   }
-  f.y = clamp(f.y, floor, 1800);
-  if (f.y === floor || f.y === 1800) f.climb = 0;
+  // Hold orbit through the handoff frame, before nearest() can lock the old map.
+  const minimum = f.transit && space === 1 ? 850 : floor;
+  f.y = clamp(f.y, minimum, 1800);
+  if (f.y === minimum || f.y === 1800) f.climb = 0;
+  if (space === 1 || f.y >= 850) {
+    const heading = Math.abs(bearing(f, f.target));
+    if (
+      !f.auto &&
+      f.local !== f.target &&
+      f.speed > 25 &&
+      heading < Math.PI / 6
+    )
+      f.transit = true;
+    if (
+      range(f, f.target) <= approachRadius ||
+      (!f.auto && heading > Math.PI / 2)
+    )
+      f.transit = false;
+  }
   f.local = nearest(f);
   const air = vacuum(f);
   f.phase = air === 1 ? "space" : air > 0 ? "atmosphere" : "flying";

@@ -325,6 +325,26 @@ dd {
   color: var(--accent);
   font: 12px var(--mono);
 }
+#sights {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 15px 0 0;
+  border-top: 1px solid #f2fffc22;
+}
+#sights span {
+  margin-right: auto;
+}
+@media (max-width: 720px) {
+  #sights span {
+    width: 100%;
+  }
+  #sights button {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
 #route {
   margin-bottom: 0;
 }

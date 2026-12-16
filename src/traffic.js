@@ -1,6 +1,13 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { street, tileKey, tileSize } from "./terrain.js";
+import {
+  street,
+  tileKey,
+  tileSize,
+  bridgePoint,
+  bridgeAngle,
+  deckHeight,
+} from "./terrain.js";
 
 // Paint the glass, lamps and body together so every cab shares one draw.
 function vehicle(paint, taxi) {
@@ -121,6 +128,21 @@ export function traffic(root, city, glow) {
       const a = Math.floor(x / tileSize),
         b = Math.floor(z / tileSize);
       if (a !== cellX || b !== cellZ) lanes(a, b);
+      if (Math.hypot(x - 5255, z + 3434) < 1100) {
+        for (let i = 0; i < 80; i++) {
+          const side = i % 2 ? 1 : -1;
+          const u =
+            side * (((i * 113 + time * (15 + (i % 3) * 3)) % 1140) - 570);
+          const [cx, cz] = bridgePoint(u, side * (4.8 + (i % 3) * 3.35));
+          put(
+            cars[i % 4],
+            cx,
+            deckHeight(u) + 0.24,
+            cz,
+            bridgeAngle + (side * Math.PI) / 2,
+          );
+        }
+      }
       const clear = (cx, cz) =>
         y < street + 7 && (cx - x) ** 2 + (cz - z) ** 2 < 14 ** 2;
       for (const road of roads) {

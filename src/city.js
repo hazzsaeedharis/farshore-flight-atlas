@@ -2,14 +2,26 @@ import * as T from "three";
 import { street, tileSize, tileKey, cityMap } from "./terrain.js";
 import { traffic } from "./traffic.js";
 import { timesSquare } from "./square.js";
-import { crown, centralPark } from "./landmarks.js";
+import { centralPark, harbor } from "./scenery.js";
+import { crown } from "./landmarks.js";
 import mapURL from "./nyc.bin?url";
 
-export async function loadCity() {
-  const response = await fetch(mapURL);
+import parkURL from "./park.bin?url";
+import libertyURL from "./liberty.bin?url";
+
+async function unpack(url) {
+  const response = await fetch(url);
   if (!response.ok) throw new Error("NYC map unavailable");
   const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
-  return cityMap(await new Response(stream).json());
+  return new Response(stream);
+}
+export async function loadCity() {
+  const [map, park, liberty] = await Promise.all([
+    unpack(mapURL).then((r) => r.json()),
+    unpack(parkURL).then((r) => r.json()),
+    unpack(libertyURL).then((r) => r.arrayBuffer()),
+  ]);
+  return cityMap(map, park, liberty);
 }
 
 // A single atlas keeps glass, stone, brick, rooftops and roads in one draw per block.
@@ -260,7 +272,7 @@ function block(tile, material, far, shadow, trim) {
   return buildings;
 }
 
-export function buildCity(root, rand, city, glow) {
+export function buildCity(root, rand, city, glow, water) {
   const square = timesSquare(root, glow);
   const streets = traffic(root, city, glow);
   const surface = (color) =>
@@ -290,7 +302,14 @@ export function buildCity(root, rand, city, glow) {
     vertexColors: true,
     toneMapped: false,
   });
-  const park = centralPark(root, rand);
+  const island = city.land.find((p) => p[1] === 8727 && p[2] === -821);
+  const lawn = ground([island], street + 0.09, green);
+  lawn.renderOrder = -3;
+  const lakes = ground(city.lakes, street + 0.21, water);
+  lakes.renderOrder = -2.5;
+  root.add(lawn, lakes);
+  const harborLights = harbor(root, city, trim, glow);
+  const park = centralPark(root, rand, city, trim);
   park.renderOrder = -3;
   const materials = [stone, green, buildings, trim, park.material];
   // Keep the same shader during the atmospheric fade.
@@ -330,6 +349,11 @@ export function buildCity(root, rand, city, glow) {
   }
   function update(x, z, opacity, time, y) {
     streets.update(x, y, z, time);
+    harborLights.opacity = opacity;
+    for (const trees of park.children) {
+      const p = trees.boundingSphere.center;
+      trees.visible = (x - p.x) ** 2 + (z - p.z) ** 2 < 2350 ** 2;
+    }
     square.update(x, z, time, opacity);
     shadow.opacity = 0.24 * opacity;
     for (const mat of materials) mat.opacity = opacity;
@@ -355,6 +379,8 @@ export function buildCity(root, rand, city, glow) {
     update,
     dispose() {
       park.material.map.dispose();
+      harborLights.dispose();
+      for (const tree of park.children) tree.dispose();
       buildings.map.dispose();
       trim.dispose();
       streets.dispose();

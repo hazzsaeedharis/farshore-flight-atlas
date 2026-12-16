@@ -17,6 +17,7 @@ import {
   land,
   step,
   nearest,
+  range,
   vacuum,
 } from "./flight.js";
 
@@ -124,6 +125,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     heading = 0,
     overhead = 0,
     cameraPitch = 0,
+    aimOffset = 0,
     previous = 0,
     time = 0,
     lastData = -1,
@@ -188,11 +190,14 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     else land(f);
     onData(f, site);
   }
-  function go(next) {
+  function go(next, sight) {
     if (f.phase === "touchdown") return;
-    if (f.phase === "docked" && !(next === site && f.surface === "Pad"))
+    if (
+      f.phase === "docked" &&
+      (sight || !(next === site && f.surface === "Pad"))
+    )
       begin();
-    travel(f, next);
+    travel(f, next, sight);
     onData(f, site);
   }
   const up = new T.Vector3(0, 1, 0);
@@ -233,7 +238,12 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       : landing
         ? T.MathUtils.smoothstep(f.progress, 0, 1)
         : 0;
-    const delta = f.yaw - heading;
+    const sight = f.arrived || f.viewpoint;
+    const narrow = sight?.portraitYaw
+      ? (sight.portraitYaw - sight.yaw) *
+        (1 - T.MathUtils.smoothstep(camera.aspect, 0.6, 1.3))
+      : 0;
+    const delta = f.yaw + narrow - heading;
     heading +=
       Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-5 * dt));
     const scale = Math.max(1, 1.18 / camera.aspect);
@@ -244,6 +254,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     const hover =
       !f.auto &&
       !f.tour &&
+      !f.arrived &&
       !lifting &&
       !landing &&
       !space &&
@@ -263,8 +274,14 @@ export async function createViewer(canvas, onData, onFailure, sound) {
       ),
     );
     cameraPitch = T.MathUtils.damp(cameraPitch, f.pitch, f.auto ? 2.45 : 7, dt);
+    // Pitch the chase camera toward the distant globe, even while the craft noses down.
+    const distant = T.MathUtils.smoothstep(range(f, f.target), 2200, 5900);
+    const correction = f.transit
+      ? distant * space * (0.2 - cameraPitch * 0.23)
+      : 0;
+    aimOffset = T.MathUtils.damp(aimOffset, correction, 3, dt);
     chase.phi = T.MathUtils.lerp(
-      chase.phi + cameraPitch * (0.65 - space * 0.43),
+      chase.phi + cameraPitch * (0.65 - space * 0.43) + aimOffset,
       0.48,
       overhead,
     );
@@ -278,6 +295,12 @@ export async function createViewer(canvas, onData, onFailure, sound) {
         );
       const angle = departure.theta - chase.theta;
       chase.theta += Math.atan2(Math.sin(angle), Math.cos(angle)) * blend;
+      // Pitch the chase camera toward the distant globe, even while the craft noses down.
+      const distant = T.MathUtils.smoothstep(range(f, f.target), 2200, 5900);
+      const correction = f.transit
+        ? distant * space * (0.2 - cameraPitch * 0.23)
+        : 0;
+      aimOffset = T.MathUtils.damp(aimOffset, correction, 3, dt);
       chase.phi = T.MathUtils.lerp(chase.phi, departure.phi, blend);
       chase.radius = T.MathUtils.lerp(chase.radius, departure.radius, blend);
     }
@@ -476,7 +499,7 @@ export async function createViewer(canvas, onData, onFailure, sound) {
     restart() {
       Object.assign(f, flyover());
       keys.clear();
-      heading = overhead = cameraPitch = 0;
+      heading = overhead = cameraPitch = aimOffset = 0;
       controls.enabled = false;
       surface(f.local);
       onData(f, f.local);

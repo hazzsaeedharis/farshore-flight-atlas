@@ -5,11 +5,34 @@ export const tileKey = (x, z) => x * 65536 + z;
 const cell = (n) => Math.floor(n / tileSize);
 const radius = 10.5;
 
-export function cityMap([land, parks, roads, roofs]) {
+// u follows the East River crossing towards Brooklyn, v runs across its deck.
+export const bridgeAngle = Math.atan2(0.955, 0.295);
+const cos = Math.cos(bridgeAngle),
+  sin = Math.sin(bridgeAngle);
+export const bridgePoint = (u, v) => [
+  5255 + cos * u + sin * v,
+  -3434 - sin * u + cos * v,
+];
+export const deckHeight = (u) => 41 * Math.min(1, (570 - Math.abs(u)) / 327);
+function onSpan(x, z, margin) {
+  const u = (x - 5255) * cos - (z + 3434) * sin,
+    v = (x - 5255) * sin + (z + 3434) * cos;
+  return Math.abs(u) < 570 && Math.abs(v) < margin;
+}
+export function cityMap([land, parks, roads, roofs], [water, trees], liberty) {
+  const lakes = water.map((p) => [0, ...p]);
+  let fort;
   const tiles = new Map();
   function getTile(key) {
     if (!tiles.has(key))
-      tiles.set(key, { roofs: [], roads: [], land: [], parks: [], solid: [] });
+      tiles.set(key, {
+        roofs: [],
+        roads: [],
+        land: [],
+        parks: [],
+        lakes: [],
+        solid: [],
+      });
     return tiles.get(key);
   }
   function index(p, group, margin) {
@@ -31,12 +54,60 @@ export function cityMap([land, parks, roads, roofs]) {
   }
   for (const p of land) index(p, "land", radius);
   for (const p of parks) index(p, "parks", 0);
+  for (const p of lakes) index(p, "lakes", 0);
+  function obstacle(p) {
+    p.obstacle = true;
+    index(p, "solid", radius);
+  }
+  function square(x, z, r, h) {
+    const footprint = [
+      h,
+      x - r,
+      z - r,
+      x + r,
+      z - r,
+      x + r,
+      z + r,
+      x - r,
+      z + r,
+    ];
+    footprint.square = true;
+    obstacle(footprint);
+  }
+  for (let i = 0; i < trees.length; i += 3)
+    square(trees[i], trees[i + 1], trees[i + 2] * 0.36, trees[i + 2]);
+  square(8845, -824, 14, 39);
+  square(8845, -824, 10, 93);
+  // shortcut: protect the cables as a solid envelope until under-bridge flight is supported.
+  for (const side of [-1, 1]) {
+    const points = [0, 80, 160, 230, 256, 340, 420, 500, 570];
+    const top = [51, 63, 76, 81, 78, 59, 39, 19];
+    for (let i = 0; i < top.length; i++) {
+      const a = side * points[i],
+        b = side * points[i + 1],
+        w = i === 3 ? 22 : 16;
+      obstacle([
+        top[i],
+        ...bridgePoint(a, w),
+        ...bridgePoint(a, -w),
+        ...bridgePoint(b, -w),
+        ...bridgePoint(b, w),
+      ]);
+    }
+  }
   // Roads only render once. Collision footprints also span neighbouring tiles.
   for (const p of roads) {
+    if (p[0] === 9 && onSpan(p[1], p[2], 18) && onSpan(p[3], p[4], 18))
+      continue;
     const key = tileKey(cell(p[1]), cell(p[2]));
     getTile(key).roads.push(p);
   }
   for (const p of roofs) {
+    if (p[1] === 8800 && p[2] === -808) {
+      fort = [8, ...p.slice(1)];
+      index(fort, "solid", radius);
+      continue;
+    }
     index(p, "solid", radius);
     tiles.get(tileKey(cell(p[1]), cell(p[2]))).roofs.push(p);
   }
@@ -44,6 +115,10 @@ export function cityMap([land, parks, roads, roofs]) {
     land,
     parks,
     tiles,
+    lakes,
+    trees,
+    liberty,
+    fort,
     at: (x, z) => tiles.get(tileKey(cell(x), cell(z))),
   };
 }
@@ -75,14 +150,24 @@ function citySurface(tile, x, z) {
     supported = false;
   for (const p of tile.solid) {
     if (p[0] < height) continue;
+    if (
+      p.square &&
+      (x < p[1] - radius ||
+        x > p[3] + radius ||
+        z < p[2] - radius ||
+        z > p[6] + radius)
+    )
+      continue;
     const d = clearance(p, x, z);
     if (d < -radius) continue;
     if (p[0] > height) supported = false;
     height = p[0];
-    supported ||= d >= 4.5;
+    supported ||= !p.obstacle && d >= 4.5;
   }
   if (height)
     return { top: street + height, kind: supported ? "Rooftop" : null };
+  if (tile.lakes.some((p) => clearance(p, x, z) > 0))
+    return { top: street, kind: "Water" };
   let shore = -Infinity;
   for (const p of tile.land) shore = Math.max(shore, clearance(p, x, z));
   if (shore >= -radius)
@@ -172,6 +257,8 @@ export function cameraFraction(x, y, z, dx, dy, dz, barriers) {
 }
 
 export function district(city, x, z) {
+  if (Math.hypot(x - 8845, z + 824) < 290) return "Statue of Liberty";
+  if (onSpan(x, z, 420)) return "Brooklyn Bridge";
   const area = city.at(x, z)?.land.find((p) => clearance(p, x, z) > 0)?.[0];
   if (!area)
     return z > -100 && x > -5800 && x < 5700
